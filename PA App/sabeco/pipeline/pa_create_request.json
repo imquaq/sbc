@@ -1,0 +1,105 @@
+{
+    "name": "PA CREATE REQUEST",
+    "properties": {
+        "description": "Chỉ tạo yêu cầu chạy, không chạy job. Nhập job_id (job SDE, nhiều job cách nhau dấu phẩy, nhập chung được mọi loại job), from, to dạng yyyyMM hoặc yyyy-MM-dd (tối đa 12 tháng; job danh mục: để trống) -> tạo yêu cầu cho SDE và SIL đi cặp, mỗi tháng 1 cặp. run_date = ngày chạy, dạng yyyy-MM-dd, để trống = hôm nay (giờ VN); hết ngày đó mà chưa kịp chạy thì yêu cầu EXPIRED. PA MASTER PIPELINE theo lịch (TR_PA_EVERY_1_HOUR) tự lấy, mỗi lần chạy 1 tháng cho mỗi bảng. Cần chạy ngay và chờ kết quả thì dùng PA MANUAL PIPELINE.",
+        "activities": [
+            {
+                "name": "Start_Synapse",
+                "type": "ExecutePipeline",
+                "dependsOn": [],
+                "policy": {
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "pipeline": {
+                        "referenceName": "CR SYS RESUME SYNAPSE",
+                        "type": "PipelineReference"
+                    },
+                    "waitOnCompletion": true
+                }
+            },
+            {
+                "name": "Create_Run_Request",
+                "type": "Lookup",
+                "dependsOn": [
+                    {
+                        "activity": "Start_Synapse",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "source": {
+                        "type": "SqlServerSource",
+                        "sqlReaderQuery": {
+                            "value": "EXEC ADF.PA_CREATE_RUN_REQUEST @JobIds = N'@{replace(coalesce(pipeline().parameters.job_id, ''), '''', '')}', @FromDate = N'@{replace(coalesce(pipeline().parameters.from, ''), '''', '')}', @ToDate = N'@{replace(coalesce(pipeline().parameters.to, ''), '''', '')}', @RequestedBy = N'REQUEST:@{pipeline().RunId}', @RunDate = N'@{replace(coalesce(pipeline().parameters.run_date, ''), '''', '')}';",
+                            "type": "Expression"
+                        },
+                        "queryTimeout": "00:10:00",
+                        "partitionOption": "None"
+                    },
+                    "dataset": {
+                        "referenceName": "Sql_Server_Dev",
+                        "type": "DatasetReference",
+                        "parameters": {
+                            "Schema_Name": "ADF",
+                            "Table_Name": "PA_RUN_REQUEST"
+                        }
+                    },
+                    "firstRowOnly": false
+                }
+            },
+            {
+                "name": "Fail_Create_Request",
+                "type": "Fail",
+                "dependsOn": [
+                    {
+                        "activity": "Create_Run_Request",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "message": {
+                        "value": "@if(contains(activity('Create_Run_Request').error.message, 'following error: '''), first(split(last(split(activity('Create_Run_Request').error.message, 'following error: ''')), ''',Source=')), activity('Create_Run_Request').error.message)",
+                        "type": "Expression"
+                    },
+                    "errorCode": "500"
+                }
+            }
+        ],
+        "parameters": {
+            "job_id": {
+                "type": "string"
+            },
+            "from": {
+                "type": "string",
+                "defaultValue": ""
+            },
+            "to": {
+                "type": "string",
+                "defaultValue": ""
+            },
+            "run_date": {
+                "type": "string",
+                "defaultValue": ""
+            }
+        },
+        "annotations": [],
+        "folder": {
+            "name": "PA"
+        }
+    }
+}

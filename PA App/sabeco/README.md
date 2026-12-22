@@ -1,0 +1,305 @@
+# PA ETL — hướng dẫn sử dụng
+
+Nạp dữ liệu PA App vào Azure Synapse bằng Azure Data Factory (ADF), để Power BI đọc.
+
+```
+PA App ──(ADF Copy, job SDE)──> STG.PA_* ──(proc merge, job SIL)──> DWH.PA_* ──> DWH.VW_PA_* ──> Power BI
+```
+
+- **SDE**: chép dữ liệu từ PA App vào bảng tạm `STG.PA_<NAME>_<DS|FS>` (xóa sạch rồi chép lại mỗi lần).
+- **SIL**: proc `ADF.MERGE_PA_<NAME>` đồng bộ STG vào `DWH.PA_<NAME>_<D|F>`: thêm dòng mới, sửa dòng đổi, xóa mềm dòng không còn (`IsDeleted = 1`).
+- **Power BI** đọc view `DWH.VW_PA_<NAME>_<D|F>` (chỉ dòng chưa xóa), cùng hậu tố với bảng DWH. Coaching, FieldCheck đọc 2 view `_HEADER_F` (1 dòng / lượt) và `_ANSWER_F` (câu hỏi + câu trả lời), nối 1 - n bằng `CheckKey`. Survey là 1 view `DWH.VW_PA_SURVEY_F`, 1 dòng / câu trả lời như bảng DWH.
+- Bảng `_D` = danh mục (01, 02, 05, 07), `_F` = dữ liệu phát sinh (còn lại). Bảng STG thêm `S` ở cuối: `_DS`, `_FS` (vd `STG.PA_OUTLET_DS` → `DWH.PA_OUTLET_D`). Tên bảng, view, proc viết hoa, các từ tách bằng dấu `_` (vd `DWH.PA_SHARE_OF_TABLE_F`, `ADF.MERGE_PA_SHARE_OF_TABLE`).
+
+Pipeline dùng 4 bảng điều khiển và theo dõi trên Synapse:
+
+| Bảng | Dùng để |
+|---|---|
+| `ADF.PA_JOB` | Cấu hình job: loại job (danh mục / ngày / tháng), câu lệnh, bảng đích, lịch, khoảng ngày, bật/tắt |
+| `ADF.PA_RUN_REQUEST` | Yêu cầu chạy job: tự tạo theo lịch hoặc tạo tay; trạng thái và kết quả từng lần chạy job |
+| `ADF.PA_PIPELINE_RUN` | Mỗi lần chạy pipeline 1 dòng theo `RUN_ID`: thời gian, số job, kết quả |
+| `ADF.PA_LOG` | Log chi tiết theo `RUN_ID`, phân loại theo pipeline / job / merge: thành công, trùng dữ liệu, lỗi |
+
+Quy tắc chi tiết: [rules/ADF_PA_JOB.md](rules/ADF_PA_JOB.md), [rules/ADF_PA_RUN_REQUEST.md](rules/ADF_PA_RUN_REQUEST.md), [rules/ADF_PA_PIPELINE_RUN.md](rules/ADF_PA_PIPELINE_RUN.md), [rules/ADF_PA_LOG.md](rules/ADF_PA_LOG.md).
+
+---
+
+## 1. Thư mục
+
+| Thư mục | Nội dung |
+|---|---|
+| `script` | File cài đặt: `00a_Create_Tables.sql`, `00b_Create_Procs.sql`, `00c_Create_Views.sql`, `01_ADF_PA_Job_Seed.sql`, `02_ADF_PA_Job_PrevMonth_Seed.sql`. `script/manual`: script vận hành, không thuộc bản cài. `script/update`: script cập nhật cho Synapse đã có dữ liệu, xem [script/update/README.md](script/update/README.md) |
+| `table`, `sp`, `view` | Bản gốc từng bảng / proc / view (có chú thích). `script/00a`, `00b`, `00c` gom từ đây |
+| `view` | 13 file view cho Power BI, 1 file / bảng; Coaching, FieldCheck tách 2 view Header + Answer |
+| `query` | Câu truy vấn nguồn trên PA App của từng bảng |
+| `pipeline` | JSON pipeline và trigger ADF, xem [pipeline/README.md](pipeline/README.md) |
+| `rules` | Quy tắc cấu hình và vận hành |
+
+---
+
+## 2. Cài đặt
+
+Các script dùng cho **cài mới** trên database chưa có đối tượng PA.
+
+> **`00a_Create_Tables.sql` chỉ chạy 1 lần duy nhất, lúc cài lần đầu.** Script xóa rồi tạo lại mọi bảng `STG.*`, `DWH.*`, `ADF.*`: chạy lại là **mất toàn bộ dữ liệu** DWH, cấu hình job, lịch sử yêu cầu chạy và log. Cần đổi cấu trúc bảng sau khi đã chạy thật thì dùng file trong [script/update](script/update/README.md), giữ nguyên dữ liệu.
+>
+> `00b` (proc), `00c` (view) chạy lại bao nhiêu lần cũng được, không ảnh hưởng dữ liệu.
+
+### 2.1. Synapse
+
+Phần này cho **cài mới**. Synapse đã có dữ liệu thì chạy các file trong [script/update](script/update/README.md), không chạy lại `00a`.
+
+Chạy lần lượt trên database Synapse (linked service `sbcdwddev`):
+
+| # | File | Tạo |
+|---|---|---|
+| 1 | `script/00a_Create_Tables.sql` (**chỉ chạy lần đầu**, chạy lại mất dữ liệu) | Schema `STG`, `DWH`, `ADF`; 13 cặp bảng STG/DWH; `ADF.PA_JOB`, `ADF.PA_RUN_REQUEST`, `ADF.PA_PIPELINE_RUN`, `ADF.PA_LOG` |
+| 2 | `script/00b_Create_Procs.sql` | 13 proc merge `ADF.MERGE_PA_*`; 8 proc điều khiển và ghi log `ADF.PA_*` |
+| 3 | `script/00c_Create_Views.sql` (gom 13 file `view/NN_VW_PA_<Name>.sql`, đã bỏ chú thích) | 11 view `DWH.VW_PA_<NAME>_D|_F`; 4 view câu hỏi - câu trả lời cho Coaching, FieldCheck: `DWH.VW_PA_<NAME>_HEADER_F` (1 dòng / lượt) + `DWH.VW_PA_<NAME>_ANSWER_F` (câu hỏi + câu trả lời) |
+| 4 | `script/01_ADF_PA_Job_Seed.sql` | 26 job thường (13 SDE + 13 SIL) |
+| 5 | `script/02_ADF_PA_Job_PrevMonth_Seed.sql` | 6 job chốt tháng trước cho bảng 09, 11, 12 |
+
+Kiểm tra:
+
+```sql
+SELECT STAGE_GROUP, COUNT(*) AS SO_JOB FROM ADF.PA_JOB GROUP BY STAGE_GROUP;   -- SDE 16, SIL 16
+```
+
+Chạy lại script 4, 5 chỉ cập nhật tên, loại job, câu lệnh, bảng; **không ghi đè** lịch, khoảng ngày và bật/tắt đã sửa.
+
+### 2.2. PA App
+
+Tài khoản ADF trên PA App cần quyền đọc (`SELECT`) các bảng, view trong `query`, **và** quyền chạy các proc, hàm mà câu truy vấn gọi tới (chỉ có quyền đọc bảng thì 11/13 bảng sẽ lỗi). Nhờ DBA PA App cấp:
+
+| Đối tượng | Quyền | Bảng dùng |
+|---|---|---|
+| `dbo.PR_PAmanage` (proc) | `EXECUTE` | 05, 11, 12, 13 |
+| `dbo.PR_PAmanage_His` (proc) | `EXECUTE` | 03, 04, 06, 08, 09, 10 |
+| `dbo.fr_OM_GetCnvFactFromUnit` (hàm trả 1 giá trị) | `EXECUTE` | 11, 13 |
+| `dbo.fr_GetLang` (hàm trả 1 giá trị) | `EXECUTE` | 07 |
+| `dbo.fr_SplitStringMAX` (hàm trả bảng) | `SELECT` | 04–08, 10 |
+
+Sau này job SDE nào đổi sang gọi stored procedure riêng thì cấp thêm `GRANT EXECUTE` cho proc đó (xem [rules/ADF_PA_JOB.md](rules/ADF_PA_JOB.md) mục 3).
+
+Thư mục `querytest` (câu truy vấn thử) chỉ để tham khảo, **không chạy khi cài đặt**.
+
+Proc báo cáo gốc của PA App để ở `Documents/PA/sp` (ngoài `sabeco`) cũng chỉ để đối chiếu. Đó là lệnh `ALTER PROC`: chạy lên PA App là ghi đè proc đang dùng.
+
+### 2.3. ADF
+
+Cần có sẵn (dùng chung với CR): dataset `PA`, dataset `Sql_Server_Dev`, linked service `sbcdwddev`, pipeline `CR SYS RESUME SYNAPSE`.
+
+1. Tạo pipeline theo thứ tự con trước, cha sau: `PA SDE JOB` → `PA SIL JOB` → `PA SDE MASTER` → `PA SIL MASTER` → `PA MASTER PIPELINE` → `PA MANUAL PIPELINE`, `PA CREATE REQUEST` (file trong `pipeline`).
+2. Chạy thử `PA MASTER PIPELINE` bằng **Trigger now**, rồi kiểm tra (mục 4).
+3. Tạo trigger `TR_PA_EVERY_1_HOUR` (sửa `startTime` nếu cần), **Start** rồi **Publish**.
+
+Lần chạy thử đầu tiên cần xác nhận:
+- `CR SYS RESUME SYNAPSE` bật đúng pool mà `sbcdwddev` trỏ tới, và không lỗi khi Synapse đang bật sẵn.
+- `PA MANUAL PIPELINE` (chạy thử 1 bảng nhỏ): Lookup `Create_Manual_Request` chỉ tạo 1 cặp yêu cầu SDE + SIL cho mỗi job (mỗi tháng 1 cặp); khi `PA MASTER PIPELINE` đang bận thì lần gọi xếp hàng chờ, không lỗi.
+- Lookup `Get_Run_Jobs` gọi proc đúng 1 lần: số dòng Lookup trả về (ADF Monitor) bằng số yêu cầu có `RUN_ID` của lần chạy đó.
+
+---
+
+## 3. Pipeline chạy thế nào
+
+Trigger gọi `PA MASTER PIPELINE` **mỗi 1 giờ** (0:00, 1:00, ..., 23:00), cả ngày. Mỗi lần chạy:
+
+1. Bật Synapse nếu đang tạm dừng.
+2. Proc `ADF.PA_PREPARE_RUN_REQUEST`: mở log; yêu cầu PENDING của ngày trước → EXPIRED; yêu cầu RUNNING quá 30 phút → FAILED; tạo yêu cầu cho job đến lịch.
+3. **SDE**: lấy yêu cầu SDE hôm nay (mỗi bảng STG 1 yêu cầu), chép PA App → STG, tối đa 4 job song song.
+4. **SIL**: với mỗi job SDE vừa DONE trong lần chạy này, merge STG → DWH bằng job SIL đi cặp (STG rỗng thì bỏ qua).
+5. Đóng log, báo lỗi nếu có bước lỗi. Kết quả từng job, trùng khóa và lỗi nằm ở `ADF.PA_LOG`.
+
+Chỉ 1 lần chạy tại một thời điểm; lần chạy lâu hơn 1 giờ thì các lần sau xếp hàng chờ.
+
+**Lịch mặc định sau khi cài:**
+
+| Bảng | Chạy | Khoảng ngày |
+|---|---|---|
+| 03, 10, 11, 12, 13 (giao dịch theo ngày) | Mỗi lần trigger (1 giờ) | Hôm qua + hôm nay |
+| 01, 02, 05, 07 (danh mục) | Mỗi lần trigger (1 giờ) | Nạp toàn bộ |
+| 04, 06, 08, 09 (theo tháng) | Mỗi lần trigger (1 giờ) | Kỳ tháng hiện tại |
+| 09 chốt tháng trước (`_PrevMonth`) | Ngày 5 hằng tháng, 1 lần | Kỳ tháng trước |
+| 11, 12 chốt tháng trước (`_PrevMonth`) | Ngày 5 hằng tháng, 1 lần | Trọn tháng trước, từ ngày 1 (tháng dưới 31 ngày thì dư 1–3 ngày đầu tháng này) |
+
+Ngày chạy tính theo **giờ Việt Nam**. Các cột thời điểm (`STARTED_AT`, `FINISHED_AT`, `REQUESTED_AT`, `UPDATED_AT`, `LOGGED_AT`) là **giờ UTC**, cộng 7 để ra giờ Việt Nam.
+
+---
+
+## 4. Theo dõi
+
+**Các lần chạy gần nhất:**
+
+```sql
+SELECT TOP 50 RUN_ID, TRIGGER_TYPE, STATUS, STARTED_AT, FINISHED_AT,
+       REQ_CREATED_CNT, SDE_DONE_CNT, SDE_PICKED_CNT, SIL_DONE_CNT, SIL_PICKED_CNT, MESSAGE
+FROM   ADF.PA_PIPELINE_RUN
+ORDER BY STARTED_AT DESC;
+```
+
+**Yêu cầu hôm nay:**
+
+```sql
+DECLARE @Today DATE;
+SET @Today = CAST(DATEADD(HOUR, 7, GETUTCDATE()) AS DATE);
+
+SELECT REQUEST_ID, JOB_ID, JOB_NAME, STAGE_GROUP, JOB_TYPE, REQUEST_TYPE, FROM_DATE, TO_DATE, CYCLE, STATUS,
+       STARTED_AT, FINISHED_AT, MESSAGE
+FROM   ADF.PA_RUN_REQUEST
+WHERE  RUN_DATE = @Today
+ORDER BY REQUESTED_AT DESC, JOB_ID;
+```
+
+**Trạng thái yêu cầu:**
+
+| STATUS | Ý nghĩa |
+|---|---|
+| `PENDING` | Đang chờ chạy |
+| `RUNNING` | Đang chạy |
+| `DONE` | Xong. `MESSAGE`: `Copy xong: N dòng...` (SDE), `Merge xong...` hoặc `STG rỗng - bỏ qua merge` (SIL) |
+| `FAILED` | Lỗi, xem `MESSAGE` |
+| `EXPIRED` | Hết ngày mà chưa được chạy |
+
+**Lỗi và trùng dữ liệu gần đây:**
+
+```sql
+SELECT TOP 100 LOGGED_AT, LOG_SOURCE, SOURCE_NAME, JOB_ID, LOG_TYPE, MESSAGE, STEP_NAME, ROW_CNT, DUP_KEY_CNT, DUP_ROW_CNT, ERROR_CODE, RUN_ID
+FROM   ADF.PA_LOG
+WHERE  LOG_TYPE IN (N'ERROR', N'DUPLICATE')
+ORDER BY LOGGED_AT DESC;
+```
+
+`DUPLICATE` chỉ để theo dõi, job vẫn chạy tiếp. Cách đọc: [rules/ADF_PA_LOG.md](rules/ADF_PA_LOG.md).
+
+Khi có lỗi: tìm lần chạy `FAILED` trong `ADF.PA_PIPELINE_RUN` → lọc `ADF.PA_LOG` theo `RUN_ID` đó để biết job nào lỗi, ở bước nào → cần thêm thì tra cùng `RUN_ID` trên ADF Monitor.
+
+Truy vấn khác: [rules/ADF_PA_RUN_REQUEST.md](rules/ADF_PA_RUN_REQUEST.md) mục 8, [rules/ADF_PA_PIPELINE_RUN.md](rules/ADF_PA_PIPELINE_RUN.md).
+
+---
+
+## 5. Thao tác thường gặp
+
+### 5.1. Nạp lại một khoảng ngày / chạy ngoài lịch
+
+**Cách 1 (nên dùng): `PA MANUAL PIPELINE`.** Trên ADF mở pipeline → **Add trigger** → **Trigger now** → nhập tham số:
+
+| Tham số | Nhập |
+|---|---|
+| `job_id` | `JOB_ID` của job SDE = số bảng, vd `11`. Nhiều job cách nhau dấu phẩy, vd `10,11,12`. Job SIL đi cặp tự chạy theo |
+| `from` | `yyyyMM` (từ ngày đầu tháng) hoặc `yyyy-MM-dd`. Dùng chung cho mọi job |
+| `to` | `yyyyMM` (đến ngày cuối tháng) hoặc `yyyy-MM-dd`. Để trống = bằng `from` |
+
+| Loại job (`JOB_TYPE`) | `from`, `to` | Cách nạp |
+|---|---|---|
+| `MASTERDATA` (01, 02, 05, 07) | Không cần nhập; có nhập cũng bỏ qua | Nạp toàn bộ |
+| `DAY` (03, 10–13) | Bắt buộc `from`, tối đa 12 tháng | Mỗi tháng 1 lượt, đúng khoảng ngày đã nhập |
+| `MONTH` (04, 06, 08, 09) | Bắt buộc `from`, tối đa 12 tháng | Mỗi tháng 1 lượt, luôn nạp trọn tháng |
+
+Nhập sai thì pipeline báo lỗi ở `Fail_Create_Request` bằng câu ngắn, ví dụ `Không tạo yêu cầu vì có job đang tắt: job 1: SIL 101 đang tắt. Bật lại ...`, và không tạo yêu cầu nào. Ví dụ:
+
+| Cần nạp | `job_id` | `from` | `to` |
+|---|---|---|---|
+| Sản lượng, trọn tháng 11/2026 | 11 | 2026-11-01 | 2026-11-30 |
+| Chỉ tiêu (bảng tháng), tháng 5, 6, 7 | 9 | 202605 | 202607 |
+| Danh sách điểm bán (danh mục, nạp toàn bộ) | 7 | | |
+| Check-in, sản lượng, share of table, ngày 1–5/11/2026 | 10,11,12 | 2026-11-01 | 2026-11-05 |
+| Coaching và Field Check, tháng 10, 11 | 6,8 | 202610 | 202611 |
+| Mọi job ngày và tháng, trọn tháng 9/2026 | 3,4,6,8,9,10,11,12,13 | 202609 | |
+
+- Nhiều job dùng chung `from`, `to`, nhập chung được job ngày, job tháng và danh mục. Một job sai thì không job nào chạy.
+- Các bảng khác nhau chạy chung 1 lượt, tối đa 4 job song song. Một job lỗi không ảnh hưởng job khác.
+- Job ngày và job tháng: mỗi tháng trong khoảng chạy 1 lượt, lần lượt, tối đa 12 tháng. Một tháng lỗi thì các tháng sau vẫn chạy; nhập lại riêng tháng lỗi.
+- Pipeline chỉ chạy yêu cầu vừa tạo, không chạy kèm job theo lịch. `PA MASTER PIPELINE` đang bận thì xếp hàng chờ.
+- Pipeline **Succeeded** = mọi yêu cầu đều DONE. **Failed** thì xem thông báo lỗi, hoặc lọc `ADF.PA_RUN_REQUEST` theo `REQUESTED_BY = 'PIPELINE:<RunId của PA MANUAL PIPELINE>'`.
+- Job đang tắt (`IS_ACTIVE_FLG = 0`) không chạy tay được; bật cả SDE và SIL trước.
+- Nên chạy xong trước 0h: yêu cầu chưa chạy khi sang ngày mới sẽ bị EXPIRED.
+
+**Cách 2: `PA CREATE REQUEST`, chỉ tạo yêu cầu, để lịch tự chạy.** Hợp với khoảng dài, nhiều job. **Trigger now** 1 lần, vd nạp lại cả năm: `job_id` = `3,4,6,8,9,10,11,12,13`, `from` = `202601`, `to` = `202612`.
+
+- Nhập chung được job ngày, job tháng, danh mục. `from`, `to` dạng `yyyyMM` (trọn tháng) hoặc `yyyy-MM-dd`; tối đa 12 tháng; `to` trống = `from`.
+- Mỗi tháng 1 cặp yêu cầu SDE + SIL. Mỗi lần trigger (1 giờ) chạy 1 tháng cho mỗi bảng, từ cũ đến mới.
+- `run_date` = ngày chạy, dạng `yyyy-MM-dd`, từ hôm nay trở đi; trống = hôm nay (giờ VN). Mọi yêu cầu của lần tạo cùng 1 ngày chạy; yêu cầu nào chưa kịp chạy khi hết ngày đó thì EXPIRED, phải tạo lại. Tạo muộn trong ngày hoặc nhiều tháng thì nên nhập `run_date` = ngày mai.
+- Trigger `TR_PA_EVERY_1_HOUR` phải đang Started. Muốn nhanh hơn thì bấm **Trigger now** trên `PA MASTER PIPELINE` (chỉ chạy được phần của hôm nay).
+- Trong lúc còn yêu cầu chờ của hôm nay, bảng đó tạm không chạy yêu cầu theo lịch thường.
+- Pipeline **Succeeded** chỉ nghĩa là đã tạo xong yêu cầu. Kết quả chạy xem trong `ADF.PA_RUN_REQUEST`, lọc `REQUESTED_BY LIKE N'REQUEST:%'`.
+- Bấm 2 lần thì tạo 2 bộ yêu cầu, dữ liệu bị kéo 2 lần.
+
+**Cách 3: tự `INSERT` yêu cầu tay.** Dùng sẵn [script/manual/ADF_PA_Insert_Run_Request.sql](script/manual/ADF_PA_Insert_Run_Request.sql): sửa 3 tham số đầu file (`@JobIds`, `@FromDate`, `@ToDate`; `@ToDate` NULL = hôm nay) rồi chạy. Script tạo cặp SDE + SIL cho nhiều job cùng lúc, mỗi tháng 1 cặp, tối đa 12 tháng (mỗi lần chạy `PA MASTER PIPELINE` lấy 1 tháng cho mỗi bảng, phải chạy hết trước 0h), trộn được job ngày với job tháng, bỏ qua job đang tắt hoặc đã có yêu cầu PENDING / RUNNING hôm nay (chạy lại không tạo trùng), cuối file có câu theo dõi trạng thái. Hoặc tự viết lệnh: tạo yêu cầu cho **cả SDE và SIL** (SIL = SDE + 100), `RUN_DATE` = hôm nay. Ví dụ nạp lại trọn tháng trước bảng 11 (sản lượng):
+
+```sql
+DECLARE @Today DATE;
+SET @Today = CAST(DATEADD(HOUR, 7, GETUTCDATE()) AS DATE);
+
+INSERT INTO ADF.PA_RUN_REQUEST
+      (RUN_DATE, JOB_ID, REQUEST_TYPE, FROM_DATE, TO_DATE, STATUS, IS_ACTIVE_FLG,
+       REQUESTED_BY, REQUESTED_AT, UPDATED_AT)
+SELECT @Today, 11, N'MANUAL', DATEADD(DAY, 1, EOMONTH(@Today, -2)), EOMONTH(@Today, -1),
+       N'PENDING', 1, N'<tên người tạo>', SYSDATETIME(), SYSDATETIME()
+UNION ALL
+SELECT @Today, 111, N'MANUAL', DATEADD(DAY, 1, EOMONTH(@Today, -2)), EOMONTH(@Today, -1),
+       N'PENDING', 1, N'<tên người tạo>', SYSDATETIME(), SYSDATETIME();
+```
+
+Yêu cầu chạy ở lần trigger kế tiếp, hoặc bấm **Trigger now**. Lưu ý:
+- Mỗi yêu cầu SDE PENDING cần **đúng 1** yêu cầu SIL PENDING đi cặp; kiểm tra bằng truy vấn ở [rules/ADF_PA_RUN_REQUEST.md](rules/ADF_PA_RUN_REQUEST.md) mục 5.
+- Nhiều yêu cầu cùng bảng chạy lần lượt, mỗi lần trigger (1 giờ) 1 yêu cầu. Cần chạy sớm thì bấm **Trigger now** sau khi lần trước xong.
+- Điền tham số theo loại job: bảng ngày điền `FROM_DATE`, `TO_DATE`; bảng tháng (04, 06, 08, 09) điền `CYCLE`, vd `'202611'`, để trống 2 cột ngày (SDE thiếu `CYCLE` sẽ FAILED); danh mục để trống cả 3.
+
+### 5.2. Chạy lại job bị lỗi
+
+Cách nhanh nhất: chạy `PA MANUAL PIPELINE` với `job_id` và `from`, `to` của yêu cầu lỗi (mục 5.1). Yêu cầu SIL cũ còn PENDING thì để nguyên. Hoặc sửa tay:
+
+| Trường hợp | Cách làm |
+|---|---|
+| SDE FAILED hôm nay | Đưa yêu cầu SDE về PENDING: `UPDATE ADF.PA_RUN_REQUEST SET STATUS = N'PENDING', UPDATED_AT = SYSDATETIME() WHERE REQUEST_ID = ...;` (SIL đi cặp vẫn đang chờ) |
+| SIL FAILED hôm nay | Đưa yêu cầu SIL về PENDING **và** tạo 1 yêu cầu tay cho SDE |
+| Lỗi / EXPIRED ngày trước | Tạo yêu cầu tay mới cho cả SDE và SIL (mục 5.1) |
+
+Job thường (01–13) chạy mỗi giờ nên tự chạy lại ở lần sau, không cần làm gì. Job chốt tháng trước (209, 211, 212) chỉ chạy 1 lần vào ngày 5 nên **không tự chạy lại**; lỗi thì chạy tay bằng `PA MANUAL PIPELINE` với tháng trước.
+
+**Không dùng Rerun / Rerun from failed activity trên ADF Monitor**: yêu cầu đã FAILED không được chạy lại theo cách này.
+
+### 5.3. Tắt / bật job
+
+```sql
+UPDATE ADF.PA_JOB
+SET    IS_ACTIVE_FLG = 0, UPDATED_AT = SYSDATETIME()   -- 1 = bật lại
+WHERE  JOB_ID IN (11, 111);                         -- luôn sửa cả SDE và SIL
+```
+
+Tạm dừng toàn bộ: **Stop** trigger `TR_PA_EVERY_1_HOUR` trên ADF. Ngày bị bỏ lỡ không được bù tự động; dùng yêu cầu tay.
+
+### 5.4. Đổi lịch / khoảng ngày
+
+```sql
+UPDATE ADF.PA_JOB
+SET    RUN_DAYS_OF_MONTH = N'1,15,L', UPDATED_AT = SYSDATETIME()
+WHERE  JOB_ID IN (4, 104);
+```
+
+| Cột | Ý nghĩa |
+|---|---|
+| `RUN_DAYS_OF_MONTH` | Ngày chạy trong tháng, vd `'1,15,L'` (L = cuối tháng); NULL = mọi ngày |
+| `MAX_RUNS_PER_DAY` | Số lần chạy theo lịch tối đa trong một ngày chạy; NULL hoặc 0 = chạy mỗi lần trigger. Job chốt tháng trước đặt 1 |
+| `MONTHS_BACK`, `DAYS_BACK`, `DAYS_FORWARD` | Ngày gốc = hôm nay lùi `MONTHS_BACK` tháng. Job `DAY`: từ ngày gốc − `DAYS_BACK` đến ngày gốc + `DAYS_FORWARD`. Job `MONTH`: tháng của ngày gốc, không dùng `DAYS_*`. Job `MASTERDATA`: không dùng |
+
+Áp dụng từ lần trigger kế tiếp. Job SDE và SIL của cùng bảng phải có lịch giống nhau. Chi tiết và ví dụ: [rules/ADF_PA_JOB.md](rules/ADF_PA_JOB.md) mục 4, 5.
+
+### 5.5. Sửa câu truy vấn nguồn
+
+1. Sửa file trong `query`.
+2. Sửa khối `SET @SrcQuery` tương ứng trong `script/01_ADF_PA_Job_Seed.sql` (và `02_...` nếu là bảng 09, 11, 12): bỏ chú thích, nhân đôi dấu `'`.
+3. Chạy lại script đó trên Synapse.
+
+Không sửa `SRC_QUERY` trực tiếp trong bảng. Tên cột kết quả phải trùng tên cột bảng STG.
+
+---
+
+## 6. Không được làm
+
+- Không chạy **Debug** khi trigger đang Started (2 lần chạy song song có thể ghi đè cùng bảng STG). Chạy tay bằng **Trigger now**.
+- Không xóa dòng trong `ADF.PA_RUN_REQUEST`, `ADF.PA_PIPELINE_RUN`, `ADF.PA_LOG` (lịch sử chạy).
+- Không sửa `STATUS` của yêu cầu đang RUNNING khi pipeline còn chạy. Yêu cầu bị kẹt quá 30 phút sẽ tự chuyển FAILED.
+- Không sửa yêu cầu DONE về PENDING; muốn nạp lại thì tạo yêu cầu tay mới.
+- Không tạo yêu cầu `SCHEDULE` bằng tay; dùng `MANUAL`.
+- Không xóa hay ghi tay vào bảng `STG.*`, `DWH.*`.

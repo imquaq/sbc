@@ -1,0 +1,108 @@
+{
+    "name": "PA SIL MASTER",
+    "properties": {
+        "description": "Lấy yêu cầu SIL PENDING của các job có SDE đi cặp đã DONE trong lần chạy master_run_id (ADF.PA_GET_RUN_JOBS) và chạy PA SIL JOB cho từng yêu cầu, tối đa 4 job song song.",
+        "activities": [
+            {
+                "name": "Get_Run_Jobs",
+                "type": "Lookup",
+                "dependsOn": [],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "source": {
+                        "type": "SqlServerSource",
+                        "sqlReaderQuery": {
+                            "value": "EXEC ADF.PA_GET_RUN_JOBS @StageGroup = N'SIL', @RunId = N'@{pipeline().parameters.master_run_id}', @RequestedBy = N'@{pipeline().parameters.requested_by}';",
+                            "type": "Expression"
+                        },
+                        "queryTimeout": "00:10:00",
+                        "partitionOption": "None"
+                    },
+                    "dataset": {
+                        "referenceName": "Sql_Server_Dev",
+                        "type": "DatasetReference",
+                        "parameters": {
+                            "Schema_Name": "ADF",
+                            "Table_Name": "PA_RUN_REQUEST"
+                        }
+                    },
+                    "firstRowOnly": false
+                }
+            },
+            {
+                "name": "ForEach_Job",
+                "type": "ForEach",
+                "dependsOn": [
+                    {
+                        "activity": "Get_Run_Jobs",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@activity('Get_Run_Jobs').output.value",
+                        "type": "Expression"
+                    },
+                    "isSequential": false,
+                    "batchCount": 4,
+                    "activities": [
+                        {
+                            "name": "Exec_Job",
+                            "type": "ExecutePipeline",
+                            "dependsOn": [],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "pipeline": {
+                                    "referenceName": "PA SIL JOB",
+                                    "type": "PipelineReference"
+                                },
+                                "waitOnCompletion": true,
+                                "parameters": {
+                                    "request_id": {
+                                        "value": "@string(item().REQUEST_ID)",
+                                        "type": "Expression"
+                                    },
+                                    "job_name": {
+                                        "value": "@item().JOB_NAME",
+                                        "type": "Expression"
+                                    },
+                                    "src_query": {
+                                        "value": "@item().SRC_QUERY",
+                                        "type": "Expression"
+                                    },
+                                    "src_table": {
+                                        "value": "@item().SRC_TABLE",
+                                        "type": "Expression"
+                                    }
+                                }
+                            }
+                        }
+                    ]
+                }
+            }
+        ],
+        "parameters": {
+            "master_run_id": {
+                "type": "string"
+            },
+            "requested_by": {
+                "type": "string",
+                "defaultValue": ""
+            }
+        },
+        "annotations": [],
+        "folder": {
+            "name": "PA"
+        }
+    }
+}

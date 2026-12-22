@@ -1,0 +1,216 @@
+{
+    "name": "PA MANUAL PIPELINE",
+    "properties": {
+        "description": "Chạy tay 1 hoặc nhiều job và chờ kết quả. Nhập job_id (job SDE, nhiều job cách nhau dấu phẩy, nhập chung được mọi loại job), from, to dạng yyyyMM hoặc yyyy-MM-dd (tối đa 12 tháng; job danh mục: để trống) -> tạo yêu cầu MANUAL cho SDE và SIL đi cặp, mỗi tháng 1 cặp -> gọi PA MASTER PIPELINE chỉ chạy các yêu cầu đó. Các bảng khác nhau chạy chung 1 lượt; mỗi tháng 1 lượt, lần lượt. Phải chạy xong trước 0h; khoảng dài thì dùng PA CREATE REQUEST. Chạy bằng Trigger now, không Debug khi trigger đang bật.",
+        "activities": [
+            {
+                "name": "Start_Synapse",
+                "type": "ExecutePipeline",
+                "dependsOn": [],
+                "policy": {
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "pipeline": {
+                        "referenceName": "CR SYS RESUME SYNAPSE",
+                        "type": "PipelineReference"
+                    },
+                    "waitOnCompletion": true
+                }
+            },
+            {
+                "name": "Create_Manual_Request",
+                "type": "Lookup",
+                "dependsOn": [
+                    {
+                        "activity": "Start_Synapse",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "source": {
+                        "type": "SqlServerSource",
+                        "sqlReaderQuery": {
+                            "value": "EXEC ADF.PA_CREATE_MANUAL_REQUEST @JobIds = N'@{replace(coalesce(pipeline().parameters.job_id, ''), '''', '')}', @FromDate = N'@{replace(coalesce(pipeline().parameters.from, ''), '''', '')}', @ToDate = N'@{replace(coalesce(pipeline().parameters.to, ''), '''', '')}', @RequestedBy = N'PIPELINE:@{pipeline().RunId}';",
+                            "type": "Expression"
+                        },
+                        "queryTimeout": "00:10:00",
+                        "partitionOption": "None"
+                    },
+                    "dataset": {
+                        "referenceName": "Sql_Server_Dev",
+                        "type": "DatasetReference",
+                        "parameters": {
+                            "Schema_Name": "ADF",
+                            "Table_Name": "PA_RUN_REQUEST"
+                        }
+                    },
+                    "firstRowOnly": false
+                }
+            },
+            {
+                "name": "Fail_Create_Request",
+                "type": "Fail",
+                "dependsOn": [
+                    {
+                        "activity": "Create_Manual_Request",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "message": {
+                        "value": "@if(contains(activity('Create_Manual_Request').error.message, 'following error: '''), first(split(last(split(activity('Create_Manual_Request').error.message, 'following error: ''')), ''',Source=')), activity('Create_Manual_Request').error.message)",
+                        "type": "Expression"
+                    },
+                    "errorCode": "500"
+                }
+            },
+            {
+                "name": "ForEach_Request",
+                "type": "ForEach",
+                "dependsOn": [
+                    {
+                        "activity": "Create_Manual_Request",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@activity('Create_Manual_Request').output.value",
+                        "type": "Expression"
+                    },
+                    "isSequential": true,
+                    "activities": [
+                        {
+                            "name": "Exec_PA_Master",
+                            "type": "ExecutePipeline",
+                            "dependsOn": [],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "pipeline": {
+                                    "referenceName": "PA MASTER PIPELINE",
+                                    "type": "PipelineReference"
+                                },
+                                "waitOnCompletion": true,
+                                "parameters": {
+                                    "requested_by": {
+                                        "value": "@concat('PIPELINE:', pipeline().RunId)",
+                                        "type": "Expression"
+                                    }
+                                }
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "Close_Manual_Request",
+                "type": "Lookup",
+                "dependsOn": [
+                    {
+                        "activity": "ForEach_Request",
+                        "dependencyConditions": [
+                            "Completed"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "source": {
+                        "type": "SqlServerSource",
+                        "sqlReaderQuery": {
+                            "value": "EXEC ADF.PA_CLOSE_MANUAL_REQUEST @RequestedBy = N'PIPELINE:@{pipeline().RunId}';",
+                            "type": "Expression"
+                        },
+                        "queryTimeout": "00:10:00",
+                        "partitionOption": "None"
+                    },
+                    "dataset": {
+                        "referenceName": "Sql_Server_Dev",
+                        "type": "DatasetReference",
+                        "parameters": {
+                            "Schema_Name": "ADF",
+                            "Table_Name": "PA_RUN_REQUEST"
+                        }
+                    },
+                    "firstRowOnly": true
+                }
+            },
+            {
+                "name": "If_Not_Done",
+                "type": "IfCondition",
+                "dependsOn": [
+                    {
+                        "activity": "Close_Manual_Request",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "expression": {
+                        "value": "@greater(int(activity('Close_Manual_Request').output.firstRow.NOT_DONE_CNT), 0)",
+                        "type": "Expression"
+                    },
+                    "ifTrueActivities": [
+                        {
+                            "name": "Fail_Manual",
+                            "type": "Fail",
+                            "dependsOn": [],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "message": {
+                                    "value": "@concat('Job ', string(pipeline().parameters.job_id), ': ', string(activity('Close_Manual_Request').output.firstRow.NOT_DONE_CNT), '/', string(activity('Close_Manual_Request').output.firstRow.TOTAL_CNT), ' yêu cầu không DONE. ', activity('Close_Manual_Request').output.firstRow.MESSAGE)",
+                                    "type": "Expression"
+                                },
+                                "errorCode": "500"
+                            }
+                        }
+                    ]
+                }
+            }
+        ],
+        "parameters": {
+            "job_id": {
+                "type": "string"
+            },
+            "from": {
+                "type": "string",
+                "defaultValue": ""
+            },
+            "to": {
+                "type": "string",
+                "defaultValue": ""
+            }
+        },
+        "annotations": [],
+        "folder": {
+            "name": "PA"
+        }
+    }
+}

@@ -1,0 +1,99 @@
+# Pipeline lấy dữ liệu PA
+
+## Sơ đồ
+
+```
+TR_PA_EVERY_1_HOUR (mỗi 1 giờ)
+└── PA MASTER PIPELINE (concurrency = 1)
+    ├── Start_Synapse       : gọi pipeline CR SYS RESUME SYNAPSE  -> bật Synapse nếu đang tạm dừng
+    │                         (lỗi -> Fail_Start_Synapse, không chạy bước nào khác)
+    ├── Prepare_Run_Request : EXEC ADF.PA_PREPARE_RUN_REQUEST    -> mở log ADF.PA_PIPELINE_RUN (RUNNING), tạo yêu cầu theo lịch
+    │                         (lỗi -> Log_Prepare_Error -> Fail_Prepare)
+    ├── Exec_SDE_Master     : PA SDE MASTER
+    │   ├── Get_Run_Jobs    : EXEC ADF.PA_GET_RUN_JOBS 'SDE'     -> nhận yêu cầu, chuyển RUNNING
+    │   └── ForEach (4 song song) -> PA SDE JOB
+    │       ├── Copy_To_STG : TRUNCATE STG, copy SRC_QUERY từ PA App
+    │       └── Set_Done / Set_Failed + Fail_Job
+    ├── Exec_SIL_Master     : PA SIL MASTER (chạy cả khi SDE có lỗi; chỉ merge bảng có SDE đi cặp DONE trong lần chạy này)
+    │   ├── Get_Run_Jobs    : EXEC ADF.PA_GET_RUN_JOBS 'SIL'
+    │   └── ForEach (4 song song) -> PA SIL JOB
+    │       ├── Count_STG   : đếm dòng SRC_TABLE
+    │       ├── có dữ liệu  : Run_Merge (Script, EXEC proc merge) -> Set_Done / Set_Failed + Fail_Merge
+    │       └── STG rỗng    : Set_Done_Skip (ghi chú "STG rỗng - bỏ qua merge")
+    ├── Log_SDE_Error / Log_SIL_Error : SDE / SIL lỗi -> EXEC ADF.PA_SET_PIPELINE_RUN 'FAILED', nội dung lỗi
+    ├── End_Pipeline_Run    : sau SIL (kể cả lỗi) -> EXEC ADF.PA_SET_PIPELINE_RUN 'DONE': đếm yêu cầu theo RUN_ID, đóng log
+    └── Fail_SDE / Fail_SIL : sau End_Pipeline_Run, báo lỗi pipeline nếu SDE / SIL lỗi
+```
+
+```
+PA MANUAL PIPELINE (chạy tay 1 hoặc nhiều job: job_id, from, to)
+├── Start_Synapse         : CR SYS RESUME SYNAPSE
+├── Create_Manual_Request : EXEC ADF.PA_CREATE_MANUAL_REQUEST -> mỗi job, mỗi tháng 1 cặp yêu cầu SDE + SIL (danh mục: 1 cặp), trả về số lượt cần chạy
+├── ForEach_Request (mỗi lượt 1 lần, lần lượt) -> PA MASTER PIPELINE, requested_by = PIPELINE:<RunId> -> chỉ chạy các yêu cầu vừa tạo
+├── Close_Manual_Request  : EXEC ADF.PA_CLOSE_MANUAL_REQUEST  -> yêu cầu còn PENDING -> FAILED, đếm yêu cầu không DONE
+└── If_Not_Done           : có yêu cầu không DONE -> Fail_Manual
+(Create_Manual_Request lỗi -> Fail_Create_Request: chỉ hiện câu báo lỗi của proc, bỏ phần vỏ lỗi của ADF)
+```
+
+```
+PA CREATE REQUEST (chỉ tạo yêu cầu, không chạy: job_id, from, to, run_date; run_date trống = hôm nay)
+├── Start_Synapse      : CR SYS RESUME SYNAPSE
+├── Create_Run_Request : EXEC ADF.PA_CREATE_RUN_REQUEST -> mỗi job, mỗi tháng 1 cặp yêu cầu SDE + SIL, REQUESTED_BY = REQUEST:<RunId>
+└── (lỗi -> Fail_Create_Request)
+PA MASTER PIPELINE theo lịch tự lấy các yêu cầu này, mỗi lần 1 yêu cầu / bảng STG
+```
+
+Log mỗi lần chạy: `ADF.PA_PIPELINE_RUN`, 1 dòng / RunId, xem [`../rules/ADF_PA_PIPELINE_RUN.md`](../rules/ADF_PA_PIPELINE_RUN.md).
+Log chi tiết theo pipeline / job / merge (thành công, trùng dữ liệu, lỗi): `ADF.PA_LOG`, xem [`../rules/ADF_PA_LOG.md`](../rules/ADF_PA_LOG.md).
+Synapse không bật được thì không ghi được log (chỉ xem trên ADF Monitor).
+
+## Các file
+
+| File | Pipeline / trigger |
+|---|---|
+| `pa_master_pipeline.json` | `PA MASTER PIPELINE` (tham số `requested_by`, mặc định rỗng = chạy theo lịch) |
+| `pa_manual_pipeline.json` | `PA MANUAL PIPELINE` (chạy tay 1 hoặc nhiều job, không gắn trigger) |
+| `pa_create_request.json` | `PA CREATE REQUEST` (chỉ tạo yêu cầu, lịch tự chạy, không gắn trigger) |
+| `pa_sde_master.json` | `PA SDE MASTER` |
+| `pa_sde_job.json` | `PA SDE JOB` |
+| `pa_sil_master.json` | `PA SIL MASTER` |
+| `pa_sil_job.json` | `PA SIL JOB` |
+| `tr_pa_every_1_hour.json` | `TR_PA_EVERY_1_HOUR` (tạo ở trạng thái Stopped) |
+
+## Cần có sẵn trên ADF
+
+| Đối tượng | Tên | Dùng cho |
+|---|---|---|
+| Dataset nguồn | `PA` (tham số `TABLE_SCHEMA`, `TABLE_NAME`) | Copy từ PA App |
+| Dataset đích | `Sql_Server_Dev` (tham số `Schema_Name`, `Table_Name`) | Copy vào STG, Lookup trên Synapse |
+| Linked service | `sbcdwddev` | Stored procedure, Script trên Synapse |
+| Pipeline | `CR SYS RESUME SYNAPSE` | Bật Synapse đầu mỗi lần chạy (pipeline có sẵn của CR, gọi giống `CR MASTER PIPELINE`) |
+
+Các đối tượng này đã có trên ADF (dùng chung với CR), không phải tạo mới.
+
+## Thứ tự tạo trên ADF
+
+1. Synapse đã có: `table/dwh`, `table/adf`, `sp/adf`, `sp/dwh`, và dữ liệu job trong `ADF.PA_JOB`.
+2. Tạo pipeline theo thứ tự con trước, cha sau: `PA SDE JOB`, `PA SIL JOB`, `PA SDE MASTER`, `PA SIL MASTER`, `PA MASTER PIPELINE`, `PA MANUAL PIPELINE`, `PA CREATE REQUEST`.
+3. Chạy thử `PA MASTER PIPELINE` bằng Trigger now (trigger chưa Start), kiểm tra `ADF.PA_PIPELINE_RUN`, `ADF.PA_LOG` và `ADF.PA_RUN_REQUEST`.
+4. Tạo trigger `TR_PA_EVERY_1_HOUR`, sửa `startTime` nếu cần, rồi Start và Publish.
+
+## Ghi chú
+
+- `RUN_ID` của mọi yêu cầu trong một lần chạy là RunId của `PA MASTER PIPELINE`. Tra lỗi trên ADF Monitor theo RunId này.
+- `PA MASTER PIPELINE` có `concurrency = 1`: lần chạy sau chờ lần trước xong mới chạy, để không ghi đè bảng STG.
+  Nếu một lần chạy kéo dài hơn 1 giờ, các lần trigger sau sẽ xếp hàng chờ.
+- PA chỉ **bật** Synapse, không tạm dừng sau khi chạy (trigger chạy mỗi giờ, tạm dừng rồi bật lại liên tục sẽ chậm và tốn).
+  Nếu có lịch tạm dừng Synapse (vd pipeline CR chạy với `pause_dwh_after_finish = 1`), lần chạy PA kế tiếp sẽ bật lại; thời gian bật
+  mất vài phút, các lần trigger trong lúc đó xếp hàng chờ.
+- Copy ánh xạ cột theo tên (không khai báo mapping). Tên cột kết quả `SRC_QUERY` phải trùng tên cột bảng STG.
+- **Chạy tay:** mở `PA MANUAL PIPELINE` → Add trigger → **Trigger now** → nhập tham số, xem [README](../README.md) mục 5.1.
+  Không truyền `requested_by` khi tự chạy `PA MASTER PIPELINE`; tham số này do `PA MANUAL PIPELINE` điền.
+  `PA MASTER PIPELINE` đang bận thì lần gọi từ `PA MANUAL PIPELINE` xếp hàng chờ; được chạy nhiều `PA MANUAL PIPELINE` cùng lúc, các lần gọi master vẫn chạy lần lượt.
+- **Chạy lại job lỗi:** dùng `PA MANUAL PIPELINE`, hoặc tạo yêu cầu tay trong `ADF.PA_RUN_REQUEST` rồi Trigger now (hoặc chờ lần trigger sau).
+  Không dùng **Rerun** / **Rerun from failed activity** trên ADF Monitor: RunId mới, yêu cầu FAILED không quay về PENDING
+  nên không job nào chạy lại (Rerun from failed activity còn bỏ qua Prepare; `ADF.PA_SET_PIPELINE_RUN` tự tạo dòng log thiếu).
+- **Không Debug khi trigger đang Started.** Debug không bị giới hạn concurrency; 2 lần chạy song song có thể cùng ghi 1 bảng STG.
+  `ADF.PA_GET_RUN_JOBS` chỉ nhận yêu cầu còn PENDING và chỉ trả yêu cầu mang RunId của mình, nhưng không chặn tuyệt đối.
+  Khi trigger đang bật, chạy tay bằng **Trigger now** (tuân concurrency = 1).
+- Quy tắc cấu hình job và yêu cầu: xem [`../rules`](../rules).

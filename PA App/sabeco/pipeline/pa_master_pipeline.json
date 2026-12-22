@@ -1,0 +1,450 @@
+{
+    "name": "PA MASTER PIPELINE",
+    "properties": {
+        "description": "Pipeline chính PA, trigger gọi đều đặn. Bật Synapse (dùng pipeline CR SYS RESUME SYNAPSE có sẵn) -> mở log ADF.PA_PIPELINE_RUN + tạo yêu cầu chạy theo lịch (requested_by rỗng) -> chạy job SDE -> chạy job SIL -> đóng log. requested_by = PIPELINE:<RunId> (do PA MANUAL PIPELINE truyền): chỉ chạy các yêu cầu tay đó. Chỉ 1 lần chạy tại một thời điểm.",
+        "activities": [
+            {
+                "name": "Start_Synapse",
+                "type": "ExecutePipeline",
+                "dependsOn": [],
+                "policy": {
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "pipeline": {
+                        "referenceName": "CR SYS RESUME SYNAPSE",
+                        "type": "PipelineReference"
+                    },
+                    "waitOnCompletion": true
+                }
+            },
+            {
+                "name": "Prepare_Run_Request",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [
+                    {
+                        "activity": "Start_Synapse",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "storedProcedureName": "[ADF].[PA_PREPARE_RUN_REQUEST]",
+                    "storedProcedureParameters": {
+                        "RunId": {
+                            "value": {
+                                "value": "@pipeline().RunId",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        },
+                        "PipelineName": {
+                            "value": {
+                                "value": "@pipeline().Pipeline",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        },
+                        "TriggerName": {
+                            "value": {
+                                "value": "@pipeline().TriggerName",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        },
+                        "TriggerType": {
+                            "value": {
+                                "value": "@pipeline().TriggerType",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        },
+                        "RequestedBy": {
+                            "value": {
+                                "value": "@pipeline().parameters.requested_by",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        }
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "sbcdwddev",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
+                "name": "Exec_SDE_Master",
+                "type": "ExecutePipeline",
+                "dependsOn": [
+                    {
+                        "activity": "Prepare_Run_Request",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "pipeline": {
+                        "referenceName": "PA SDE MASTER",
+                        "type": "PipelineReference"
+                    },
+                    "waitOnCompletion": true,
+                    "parameters": {
+                        "master_run_id": {
+                            "value": "@pipeline().RunId",
+                            "type": "Expression"
+                        },
+                        "requested_by": {
+                            "value": "@pipeline().parameters.requested_by",
+                            "type": "Expression"
+                        }
+                    }
+                }
+            },
+            {
+                "name": "Exec_SIL_Master",
+                "type": "ExecutePipeline",
+                "dependsOn": [
+                    {
+                        "activity": "Exec_SDE_Master",
+                        "dependencyConditions": [
+                            "Completed"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "pipeline": {
+                        "referenceName": "PA SIL MASTER",
+                        "type": "PipelineReference"
+                    },
+                    "waitOnCompletion": true,
+                    "parameters": {
+                        "master_run_id": {
+                            "value": "@pipeline().RunId",
+                            "type": "Expression"
+                        },
+                        "requested_by": {
+                            "value": "@pipeline().parameters.requested_by",
+                            "type": "Expression"
+                        }
+                    }
+                }
+            },
+            {
+                "name": "Log_Prepare_Error",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [
+                    {
+                        "activity": "Prepare_Run_Request",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "storedProcedureName": "[ADF].[PA_SET_PIPELINE_RUN]",
+                    "storedProcedureParameters": {
+                        "RunId": {
+                            "value": {
+                                "value": "@pipeline().RunId",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        },
+                        "Status": {
+                            "value": "FAILED",
+                            "type": "String"
+                        },
+                        "Message": {
+                            "value": {
+                                "value": "@concat('Lỗi PREPARE: ', if(greater(length(activity('Prepare_Run_Request').error.message), 3900), substring(activity('Prepare_Run_Request').error.message, 0, 3900), activity('Prepare_Run_Request').error.message))",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        }
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "sbcdwddev",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
+                "name": "Log_SDE_Error",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [
+                    {
+                        "activity": "Exec_SDE_Master",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "storedProcedureName": "[ADF].[PA_SET_PIPELINE_RUN]",
+                    "storedProcedureParameters": {
+                        "RunId": {
+                            "value": {
+                                "value": "@pipeline().RunId",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        },
+                        "Status": {
+                            "value": "FAILED",
+                            "type": "String"
+                        },
+                        "Message": {
+                            "value": {
+                                "value": "@concat('Lỗi SDE: ', if(greater(length(activity('Exec_SDE_Master').error.message), 3900), substring(activity('Exec_SDE_Master').error.message, 0, 3900), activity('Exec_SDE_Master').error.message))",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        }
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "sbcdwddev",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
+                "name": "Log_SIL_Error",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [
+                    {
+                        "activity": "Exec_SIL_Master",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "storedProcedureName": "[ADF].[PA_SET_PIPELINE_RUN]",
+                    "storedProcedureParameters": {
+                        "RunId": {
+                            "value": {
+                                "value": "@pipeline().RunId",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        },
+                        "Status": {
+                            "value": "FAILED",
+                            "type": "String"
+                        },
+                        "Message": {
+                            "value": {
+                                "value": "@concat('Lỗi SIL: ', if(greater(length(activity('Exec_SIL_Master').error.message), 3900), substring(activity('Exec_SIL_Master').error.message, 0, 3900), activity('Exec_SIL_Master').error.message))",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        }
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "sbcdwddev",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
+                "name": "End_Pipeline_Run",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [
+                    {
+                        "activity": "Exec_SIL_Master",
+                        "dependencyConditions": [
+                            "Completed"
+                        ]
+                    },
+                    {
+                        "activity": "Log_SDE_Error",
+                        "dependencyConditions": [
+                            "Completed",
+                            "Skipped"
+                        ]
+                    },
+                    {
+                        "activity": "Log_SIL_Error",
+                        "dependencyConditions": [
+                            "Completed",
+                            "Skipped"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "storedProcedureName": "[ADF].[PA_SET_PIPELINE_RUN]",
+                    "storedProcedureParameters": {
+                        "RunId": {
+                            "value": {
+                                "value": "@pipeline().RunId",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        },
+                        "Status": {
+                            "value": "DONE",
+                            "type": "String"
+                        },
+                        "Message": {
+                            "value": "",
+                            "type": "String"
+                        }
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "sbcdwddev",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
+                "name": "Fail_Prepare",
+                "type": "Fail",
+                "dependsOn": [
+                    {
+                        "activity": "Log_Prepare_Error",
+                        "dependencyConditions": [
+                            "Completed"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "message": {
+                        "value": "@concat('PREPARE: ', activity('Prepare_Run_Request').error.message)",
+                        "type": "Expression"
+                    },
+                    "errorCode": "500"
+                }
+            },
+            {
+                "name": "Fail_SDE",
+                "type": "Fail",
+                "dependsOn": [
+                    {
+                        "activity": "Exec_SDE_Master",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    },
+                    {
+                        "activity": "End_Pipeline_Run",
+                        "dependencyConditions": [
+                            "Completed"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "message": {
+                        "value": "@concat('SDE: ', activity('Exec_SDE_Master').error.message)",
+                        "type": "Expression"
+                    },
+                    "errorCode": "500"
+                }
+            },
+            {
+                "name": "Fail_SIL",
+                "type": "Fail",
+                "dependsOn": [
+                    {
+                        "activity": "Exec_SIL_Master",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    },
+                    {
+                        "activity": "End_Pipeline_Run",
+                        "dependencyConditions": [
+                            "Completed"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "message": {
+                        "value": "@concat('SIL: ', activity('Exec_SIL_Master').error.message)",
+                        "type": "Expression"
+                    },
+                    "errorCode": "500"
+                }
+            },
+            {
+                "name": "Fail_Start_Synapse",
+                "type": "Fail",
+                "dependsOn": [
+                    {
+                        "activity": "Start_Synapse",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "message": {
+                        "value": "@concat('Không bật được Synapse (CR SYS RESUME SYNAPSE): ', activity('Start_Synapse').error.message)",
+                        "type": "Expression"
+                    },
+                    "errorCode": "500"
+                }
+            }
+        ],
+        "parameters": {
+            "requested_by": {
+                "type": "string",
+                "defaultValue": ""
+            }
+        },
+        "annotations": [],
+        "folder": {
+            "name": "PA"
+        },
+        "concurrency": 1
+    }
+}

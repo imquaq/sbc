@@ -1,0 +1,25 @@
+{
+    "name": "TR_PA_EVERY_1_HOUR",
+    "properties": {
+        "description": "Chạy PA MASTER PIPELINE mỗi 1 giờ, cả ngày (giờ Việt Nam).",
+        "annotations": [],
+        "runtimeState": "Stopped",
+        "pipelines": [
+            {
+                "pipelineReference": {
+                    "referenceName": "PA MASTER PIPELINE",
+                    "type": "PipelineReference"
+                }
+            }
+        ],
+        "type": "ScheduleTrigger",
+        "typeProperties": {
+            "recurrence": {
+                "frequency": "Hour",
+                "interval": 1,
+                "startTime": "2026-12-04T00:00:00",
+                "timeZone": "SE Asia Standard Time"
+            }
+        }
+    }
+}
