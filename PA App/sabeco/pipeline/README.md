@@ -11,9 +11,18 @@ TR_PA_EVERY_1_HOUR (mỗi 1 giờ)
     │                         (lỗi -> Log_Prepare_Error -> Fail_Prepare)
     ├── Exec_SDE_Master     : PA SDE MASTER
     │   ├── Get_Run_Jobs    : EXEC ADF.PA_GET_RUN_JOBS 'SDE'     -> nhận yêu cầu, chuyển RUNNING
-    │   └── ForEach (4 song song) -> PA SDE JOB
-    │       ├── Copy_To_STG : TRUNCATE STG, copy SRC_QUERY từ PA App
-    │       └── Set_Done / Set_Failed + Fail_Job
+    │   ├── Set_Folder_Date, ForEach_Excel_File : lấy ngày kéo (giờ VN) và danh sách SRC_PATH của các job Excel sắp chạy
+    │   ├── ForEach_Excel_Path : mỗi SRC_PATH xóa thư mục SRC_PATH/yyyyMMdd nếu đã có, rồi copy lại toàn bộ file ở SRC_PATH vào đó
+    │   ├── ForEach_Cleanup -> PA SDE EXCEL CLEANUP (không chờ): mỗi SRC_PATH giữ 30 thư mục ngày mới nhất, xóa thư mục cũ hơn
+    │   └── ForEach (4 song song), If_Excel theo SRC_TYPE
+    │       ├── PA_APP -> PA SDE JOB
+    │       │   ├── Copy_To_STG  : TRUNCATE STG, copy SRC_QUERY từ PA App
+    │       │   └── Set_Done / Set_Failed + Fail_Job
+    │       └── EXCEL  -> PA SDE EXCEL JOB
+    │           ├── If_File_Copied : thư mục ngày xóa / copy lại bị lỗi -> FAILED, không đọc bản cũ
+    │           ├── Copy_To_STG  : TRUNCATE STG, copy 1 sheet từ file trong thư mục ngày (gồm dòng tiêu đề)
+    │           ├── Check_Header : EXEC ADF.PA_CHECK_EXCEL_HEADER -> so tiêu đề, xóa dòng tiêu đề và dòng trống khỏi STG
+    │           └── Set_Done / Set_Failed_* + Fail_*
     ├── Exec_SIL_Master     : PA SIL MASTER (chạy cả khi SDE có lỗi; chỉ merge bảng có SDE đi cặp DONE trong lần chạy này)
     │   ├── Get_Run_Jobs    : EXEC ADF.PA_GET_RUN_JOBS 'SIL'
     │   └── ForEach (4 song song) -> PA SIL JOB
@@ -56,6 +65,8 @@ Synapse không bật được thì không ghi được log (chỉ xem trên ADF 
 | `pa_create_request.json` | `PA CREATE REQUEST` (chỉ tạo yêu cầu, lịch tự chạy, không gắn trigger) |
 | `pa_sde_master.json` | `PA SDE MASTER` |
 | `pa_sde_job.json` | `PA SDE JOB` |
+| `pa_sde_excel_job.json` | `PA SDE EXCEL JOB` |
+| `pa_sde_excel_cleanup.json` | `PA SDE EXCEL CLEANUP` (tham số `src_path`, `keep_folders` mặc định 30) |
 | `pa_sil_master.json` | `PA SIL MASTER` |
 | `pa_sil_job.json` | `PA SIL JOB` |
 | `tr_pa_every_1_hour.json` | `TR_PA_EVERY_1_HOUR` (tạo ở trạng thái Stopped) |
@@ -65,16 +76,18 @@ Synapse không bật được thì không ghi được log (chỉ xem trên ADF 
 | Đối tượng | Tên | Dùng cho |
 |---|---|---|
 | Dataset nguồn | `PA` (tham số `TABLE_SCHEMA`, `TABLE_NAME`) | Copy từ PA App |
+| Dataset nguồn Excel | `PA_EXC_EXCEL` (file `PA Excel/dataset/pa_exc_excel.json`, linked service `SBC_Blob_Storage`) | Đọc file Excel. **Phải tạo mới** nếu chưa có |
+| Dataset thư mục Excel | `PA_EXC_FOLDER` (file `PA Excel/dataset/pa_exc_folder.json`, Binary, cùng linked service) | Copy file vào thư mục ngày; liệt kê, xóa thư mục ngày; linked service cần quyền ghi và xóa. **Phải tạo mới** |
 | Dataset đích | `Sql_Server_Dev` (tham số `Schema_Name`, `Table_Name`) | Copy vào STG, Lookup trên Synapse |
 | Linked service | `sbcdwddev` | Stored procedure, Script trên Synapse |
 | Pipeline | `CR SYS RESUME SYNAPSE` | Bật Synapse đầu mỗi lần chạy (pipeline có sẵn của CR, gọi giống `CR MASTER PIPELINE`) |
 
-Các đối tượng này đã có trên ADF (dùng chung với CR), không phải tạo mới.
+Trừ `PA_EXC_EXCEL`, `PA_EXC_FOLDER`, các đối tượng này đã có trên ADF (dùng chung với CR), không phải tạo mới.
 
 ## Thứ tự tạo trên ADF
 
 1. Synapse đã có: `table/dwh`, `table/adf`, `sp/adf`, `sp/dwh`, và dữ liệu job trong `ADF.PA_JOB`.
-2. Tạo pipeline theo thứ tự con trước, cha sau: `PA SDE JOB`, `PA SIL JOB`, `PA SDE MASTER`, `PA SIL MASTER`, `PA MASTER PIPELINE`, `PA MANUAL PIPELINE`, `PA CREATE REQUEST`.
+2. Tạo pipeline theo thứ tự con trước, cha sau: `PA SDE JOB`, `PA SDE EXCEL JOB`, `PA SDE EXCEL CLEANUP`, `PA SIL JOB`, `PA SDE MASTER`, `PA SIL MASTER`, `PA MASTER PIPELINE`, `PA MANUAL PIPELINE`, `PA CREATE REQUEST`.
 3. Chạy thử `PA MASTER PIPELINE` bằng Trigger now (trigger chưa Start), kiểm tra `ADF.PA_PIPELINE_RUN`, `ADF.PA_LOG` và `ADF.PA_RUN_REQUEST`.
 4. Tạo trigger `TR_PA_EVERY_1_HOUR`, sửa `startTime` nếu cần, rồi Start và Publish.
 
@@ -86,7 +99,8 @@ Các đối tượng này đã có trên ADF (dùng chung với CR), không ph�
 - PA chỉ **bật** Synapse, không tạm dừng sau khi chạy (trigger chạy mỗi giờ, tạm dừng rồi bật lại liên tục sẽ chậm và tốn).
   Nếu có lịch tạm dừng Synapse (vd pipeline CR chạy với `pause_dwh_after_finish = 1`), lần chạy PA kế tiếp sẽ bật lại; thời gian bật
   mất vài phút, các lần trigger trong lúc đó xếp hàng chờ.
-- Copy ánh xạ cột theo tên (không khai báo mapping). Tên cột kết quả `SRC_QUERY` phải trùng tên cột bảng STG.
+- `PA SDE JOB` ghép cột theo tên: tên cột kết quả `SRC_QUERY` phải trùng tên cột bảng STG, trừ khi job có khai `ADF.PA_JOB_COLUMN`. `PA SDE EXCEL JOB` luôn ghép theo `ADF.PA_JOB_COLUMN`.
+- Tham số `translator` là JSON mapping do `ADF.PA_GET_RUN_JOBS` dựng. Lần chạy thử đầu cần xác nhận: job không khai mapping (`{"type":"TabularTranslator"}`) vẫn ghép theo tên như trước; mapping `ordinal` chạy đúng với nguồn Excel.
 - **Chạy tay:** mở `PA MANUAL PIPELINE` → Add trigger → **Trigger now** → nhập tham số, xem [README](../README.md) mục 5.1.
   Không truyền `requested_by` khi tự chạy `PA MASTER PIPELINE`; tham số này do `PA MANUAL PIPELINE` điền.
   `PA MASTER PIPELINE` đang bận thì lần gọi từ `PA MANUAL PIPELINE` xếp hàng chờ; được chạy nhiều `PA MANUAL PIPELINE` cùng lúc, các lần gọi master vẫn chạy lần lượt.

@@ -11,11 +11,14 @@ PA App ──(ADF Copy, job SDE)──> STG.PA_* ──(proc merge, job SIL)─�
 - **Power BI** đọc view `DWH.VW_PA_<NAME>_<D|F>` (chỉ dòng chưa xóa), cùng hậu tố với bảng DWH. Coaching, FieldCheck đọc 2 view `_HEADER_F` (1 dòng / lượt) và `_ANSWER_F` (câu hỏi + câu trả lời), nối 1 - n bằng `CheckKey`. Survey là 1 view `DWH.VW_PA_SURVEY_F`, 1 dòng / câu trả lời như bảng DWH.
 - Bảng `_D` = danh mục (01, 02, 05, 07), `_F` = dữ liệu phát sinh (còn lại). Bảng STG thêm `S` ở cuối: `_DS`, `_FS` (vd `STG.PA_OUTLET_DS` → `DWH.PA_OUTLET_D`). Tên bảng, view, proc viết hoa, các từ tách bằng dấu `_` (vd `DWH.PA_SHARE_OF_TABLE_F`, `ADF.MERGE_PA_SHARE_OF_TABLE`).
 
-Pipeline dùng 4 bảng điều khiển và theo dõi trên Synapse:
+Ngoài PA App, 13 sheet Excel trên Blob cũng nạp qua cùng pipeline này (job 401–413, vào `DWH.PA_EXC_*`): xem [rules/ADF_PA_JOB.md](rules/ADF_PA_JOB.md) mục 8.
+
+Pipeline dùng 5 bảng điều khiển và theo dõi trên Synapse:
 
 | Bảng | Dùng để |
 |---|---|
 | `ADF.PA_JOB` | Cấu hình job: loại job (danh mục / ngày / tháng), câu lệnh, bảng đích, lịch, khoảng ngày, bật/tắt |
+| `ADF.PA_JOB_COLUMN` | Mapping cột: bắt buộc với job Excel, tùy chọn với job stored / script |
 | `ADF.PA_RUN_REQUEST` | Yêu cầu chạy job: tự tạo theo lịch hoặc tạo tay; trạng thái và kết quả từng lần chạy job |
 | `ADF.PA_PIPELINE_RUN` | Mỗi lần chạy pipeline 1 dòng theo `RUN_ID`: thời gian, số job, kết quả |
 | `ADF.PA_LOG` | Log chi tiết theo `RUN_ID`, phân loại theo pipeline / job / merge: thành công, trùng dữ liệu, lỗi |
@@ -28,7 +31,7 @@ Quy tắc chi tiết: [rules/ADF_PA_JOB.md](rules/ADF_PA_JOB.md), [rules/ADF_PA_
 
 | Thư mục | Nội dung |
 |---|---|
-| `script` | File cài đặt: `00a_Create_Tables.sql`, `00b_Create_Procs.sql`, `00c_Create_Views.sql`, `01_ADF_PA_Job_Seed.sql`, `02_ADF_PA_Job_PrevMonth_Seed.sql`. `script/manual`: script vận hành, không thuộc bản cài. `script/update`: script cập nhật cho Synapse đã có dữ liệu, xem [script/update/README.md](script/update/README.md) |
+| `script` | File cài đặt: `00a_Create_Tables.sql`, `00b_Create_Procs.sql`, `00c_Create_Views.sql`, `01_ADF_PA_Job_Seed.sql`, `02_ADF_PA_Job_PrevMonth_Seed.sql`, `03_ADF_PA_Job_Excel_Seed.sql`. `script/manual`: script vận hành, không thuộc bản cài. `script/update`: script cập nhật cho Synapse đã có dữ liệu, xem [script/update/README.md](script/update/README.md) |
 | `table`, `sp`, `view` | Bản gốc từng bảng / proc / view (có chú thích). `script/00a`, `00b`, `00c` gom từ đây |
 | `view` | 13 file view cho Power BI, 1 file / bảng; Coaching, FieldCheck tách 2 view Header + Answer |
 | `query` | Câu truy vấn nguồn trên PA App của từng bảng |
@@ -53,19 +56,20 @@ Chạy lần lượt trên database Synapse (linked service `sbcdwddev`):
 
 | # | File | Tạo |
 |---|---|---|
-| 1 | `script/00a_Create_Tables.sql` (**chỉ chạy lần đầu**, chạy lại mất dữ liệu) | Schema `STG`, `DWH`, `ADF`; 13 cặp bảng STG/DWH; `ADF.PA_JOB`, `ADF.PA_RUN_REQUEST`, `ADF.PA_PIPELINE_RUN`, `ADF.PA_LOG` |
-| 2 | `script/00b_Create_Procs.sql` | 13 proc merge `ADF.MERGE_PA_*`; 8 proc điều khiển và ghi log `ADF.PA_*` |
+| 1 | `script/00a_Create_Tables.sql` (**chỉ chạy lần đầu**, chạy lại mất dữ liệu) | Schema `STG`, `DWH`, `ADF`; 13 cặp bảng STG/DWH; `ADF.PA_JOB`, `ADF.PA_RUN_REQUEST`, `ADF.PA_PIPELINE_RUN`, `ADF.PA_LOG`, `ADF.PA_JOB_COLUMN` |
+| 2 | `script/00b_Create_Procs.sql` | 13 proc merge `ADF.MERGE_PA_*`; 9 proc điều khiển và ghi log `ADF.PA_*` |
 | 3 | `script/00c_Create_Views.sql` (gom 13 file `view/NN_VW_PA_<Name>.sql`, đã bỏ chú thích) | 11 view `DWH.VW_PA_<NAME>_D|_F`; 4 view câu hỏi - câu trả lời cho Coaching, FieldCheck: `DWH.VW_PA_<NAME>_HEADER_F` (1 dòng / lượt) + `DWH.VW_PA_<NAME>_ANSWER_F` (câu hỏi + câu trả lời) |
 | 4 | `script/01_ADF_PA_Job_Seed.sql` | 26 job thường (13 SDE + 13 SIL) |
 | 5 | `script/02_ADF_PA_Job_PrevMonth_Seed.sql` | 6 job chốt tháng trước cho bảng 09, 11, 12 |
+| 6 | `script/03_ADF_PA_Job_Excel_Seed.sql` (sau khi đã cài bảng, proc trong `PA Excel/script` và tạo pipeline ở mục 2.3) | 26 job Excel (13 SDE + 13 SIL), 199 dòng mapping cột |
 
 Kiểm tra:
 
 ```sql
-SELECT STAGE_GROUP, COUNT(*) AS SO_JOB FROM ADF.PA_JOB GROUP BY STAGE_GROUP;   -- SDE 16, SIL 16
+SELECT STAGE_GROUP, COUNT(*) AS SO_JOB FROM ADF.PA_JOB GROUP BY STAGE_GROUP;   -- SDE 29, SIL 29 (chưa chạy script 6: 16, 16)
 ```
 
-Chạy lại script 4, 5 chỉ cập nhật tên, loại job, câu lệnh, bảng; **không ghi đè** lịch, khoảng ngày và bật/tắt đã sửa.
+Chạy lại script 4, 5, 6 chỉ cập nhật tên, loại job, câu lệnh, bảng; **không ghi đè** lịch, khoảng ngày, bật/tắt, đường dẫn file Excel và mapping cột đã sửa.
 
 ### 2.2. PA App
 
@@ -89,7 +93,7 @@ Proc báo cáo gốc của PA App để ở `Documents/PA/sp` (ngoài `sabeco`) 
 
 Cần có sẵn (dùng chung với CR): dataset `PA`, dataset `Sql_Server_Dev`, linked service `sbcdwddev`, pipeline `CR SYS RESUME SYNAPSE`.
 
-1. Tạo pipeline theo thứ tự con trước, cha sau: `PA SDE JOB` → `PA SIL JOB` → `PA SDE MASTER` → `PA SIL MASTER` → `PA MASTER PIPELINE` → `PA MANUAL PIPELINE`, `PA CREATE REQUEST` (file trong `pipeline`).
+1. Tạo pipeline theo thứ tự con trước, cha sau: `PA SDE JOB` → `PA SDE EXCEL JOB`, `PA SDE EXCEL CLEANUP` (cần dataset `PA_EXC_EXCEL`, `PA_EXC_FOLDER`) → `PA SIL JOB` → `PA SDE MASTER` → `PA SIL MASTER` → `PA MASTER PIPELINE` → `PA MANUAL PIPELINE`, `PA CREATE REQUEST` (file trong `pipeline`).
 2. Chạy thử `PA MASTER PIPELINE` bằng **Trigger now**, rồi kiểm tra (mục 4).
 3. Tạo trigger `TR_PA_EVERY_1_HOUR` (sửa `startTime` nếu cần), **Start** rồi **Publish**.
 
@@ -119,6 +123,7 @@ Chỉ 1 lần chạy tại một thời điểm; lần chạy lâu hơn 1 giờ 
 | 03, 10, 11, 12, 13 (giao dịch theo ngày) | Mỗi lần trigger (1 giờ) | Hôm qua + hôm nay |
 | 01, 02, 05, 07 (danh mục) | Mỗi lần trigger (1 giờ) | Nạp toàn bộ |
 | 04, 06, 08, 09 (theo tháng) | Mỗi lần trigger (1 giờ) | Kỳ tháng hiện tại |
+| Excel (401–413) | Mỗi giờ | Nạp nguyên file; DWH theo đúng file: thêm, sửa, xóa mềm mọi dòng không còn trong file, kể cả tháng cũ |
 | 09 chốt tháng trước (`_PrevMonth`) | Ngày 5 hằng tháng, 1 lần | Kỳ tháng trước |
 | 11, 12 chốt tháng trước (`_PrevMonth`) | Ngày 5 hằng tháng, 1 lần | Trọn tháng trước, từ ngày 1 (tháng dưới 31 ngày thì dư 1–3 ngày đầu tháng này) |
 
@@ -255,7 +260,7 @@ Cách nhanh nhất: chạy `PA MANUAL PIPELINE` với `job_id` và `from`, `to` 
 | SIL FAILED hôm nay | Đưa yêu cầu SIL về PENDING **và** tạo 1 yêu cầu tay cho SDE |
 | Lỗi / EXPIRED ngày trước | Tạo yêu cầu tay mới cho cả SDE và SIL (mục 5.1) |
 
-Job thường (01–13) chạy mỗi giờ nên tự chạy lại ở lần sau, không cần làm gì. Job chốt tháng trước (209, 211, 212) chỉ chạy 1 lần vào ngày 5 nên **không tự chạy lại**; lỗi thì chạy tay bằng `PA MANUAL PIPELINE` với tháng trước.
+Job thường (01–13) và job Excel (401–413) chạy mỗi giờ nên tự chạy lại ở lần sau; với Excel, sửa file hoặc cấu hình xong là đủ. Cần ngay thì chạy `PA MANUAL PIPELINE`, job Excel để trống `from`, `to`. Job chốt tháng trước (209, 211, 212) chỉ chạy 1 lần vào ngày 5 nên **không tự chạy lại**; lỗi thì chạy tay bằng `PA MANUAL PIPELINE` với tháng trước.
 
 **Không dùng Rerun / Rerun from failed activity trên ADF Monitor**: yêu cầu đã FAILED không được chạy lại theo cách này.
 

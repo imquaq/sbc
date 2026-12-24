@@ -1,0 +1,221 @@
+{
+    "name": "PA SDE EXCEL CLEANUP",
+    "properties": {
+        "description": "Dọn thư mục ngày của file Excel: trong src_path chỉ giữ keep_folders thư mục yyyyMMdd mới nhất, xóa các thư mục yyyyMMdd cũ hơn. Không đụng tới file nằm ngay trong src_path và thư mục có tên khác dạng yyyyMMdd.",
+        "activities": [
+            {
+                "name": "Get_Folders",
+                "type": "GetMetadata",
+                "dependsOn": [],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "dataset": {
+                        "referenceName": "PA_EXC_FOLDER",
+                        "type": "DatasetReference",
+                        "parameters": {
+                            "Container": {
+                                "value": "@first(split(pipeline().parameters.src_path, '/'))",
+                                "type": "Expression"
+                            },
+                            "Folder": {
+                                "value": "@join(skip(split(pipeline().parameters.src_path, '/'), 1), '/')",
+                                "type": "Expression"
+                            }
+                        }
+                    },
+                    "fieldList": [
+                        "childItems"
+                    ],
+                    "storeSettings": {
+                        "type": "AzureBlobStorageReadSettings",
+                        "recursive": true
+                    },
+                    "formatSettings": {
+                        "type": "BinaryReadSettings"
+                    }
+                }
+            },
+            {
+                "name": "Filter_Folder_Date",
+                "type": "Filter",
+                "dependsOn": [
+                    {
+                        "activity": "Get_Folders",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@activity('Get_Folders').output.childItems",
+                        "type": "Expression"
+                    },
+                    "condition": {
+                        "value": "@and(and(equals(item().type, 'Folder'), equals(length(item().name), 8)), equals(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(item().name, '0', ''), '1', ''), '2', ''), '3', ''), '4', ''), '5', ''), '6', ''), '7', ''), '8', ''), '9', ''), ''))",
+                        "type": "Expression"
+                    }
+                }
+            },
+            {
+                "name": "ForEach_Folder_Date",
+                "type": "ForEach",
+                "dependsOn": [
+                    {
+                        "activity": "Filter_Folder_Date",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@activity('Filter_Folder_Date').output.value",
+                        "type": "Expression"
+                    },
+                    "isSequential": true,
+                    "activities": [
+                        {
+                            "name": "Add_Folder_Row",
+                            "type": "AppendVariable",
+                            "dependsOn": [],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "variableName": "folder_rows",
+                                "value": {
+                                    "value": "@concat(' UNION ALL SELECT ''', item().name, '''')",
+                                    "type": "Expression"
+                                }
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "Get_Old_Folders",
+                "type": "Lookup",
+                "dependsOn": [
+                    {
+                        "activity": "ForEach_Folder_Date",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "source": {
+                        "type": "SqlServerSource",
+                        "sqlReaderQuery": {
+                            "value": "SELECT D FROM (SELECT D, ROW_NUMBER() OVER (ORDER BY D DESC) AS RN FROM (SELECT '00000000' AS D@{join(variables('folder_rows'), '')}) A WHERE TRY_CONVERT(DATE, D, 112) IS NOT NULL) B WHERE RN > @{max(pipeline().parameters.keep_folders, 1)} ORDER BY D;",
+                            "type": "Expression"
+                        },
+                        "queryTimeout": "00:10:00",
+                        "partitionOption": "None"
+                    },
+                    "dataset": {
+                        "referenceName": "Sql_Server_Dev",
+                        "type": "DatasetReference",
+                        "parameters": {
+                            "Schema_Name": "ADF",
+                            "Table_Name": "PA_JOB"
+                        }
+                    },
+                    "firstRowOnly": false
+                }
+            },
+            {
+                "name": "ForEach_Old_Folder",
+                "type": "ForEach",
+                "dependsOn": [
+                    {
+                        "activity": "Get_Old_Folders",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@activity('Get_Old_Folders').output.value",
+                        "type": "Expression"
+                    },
+                    "isSequential": false,
+                    "batchCount": 4,
+                    "activities": [
+                        {
+                            "name": "Delete_Folder",
+                            "type": "Delete",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.00:10:00",
+                                "retry": 1,
+                                "retryIntervalInSeconds": 60,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "dataset": {
+                                    "referenceName": "PA_EXC_FOLDER",
+                                    "type": "DatasetReference",
+                                    "parameters": {
+                                        "Container": {
+                                            "value": "@first(split(pipeline().parameters.src_path, '/'))",
+                                            "type": "Expression"
+                                        },
+                                        "Folder": {
+                                            "value": "@join(skip(split(concat(pipeline().parameters.src_path, '/', item().D), '/'), 1), '/')",
+                                            "type": "Expression"
+                                        }
+                                    }
+                                },
+                                "enableLogging": false,
+                                "storeSettings": {
+                                    "type": "AzureBlobStorageReadSettings",
+                                    "recursive": true
+                                }
+                            }
+                        }
+                    ]
+                }
+            }
+        ],
+        "parameters": {
+            "src_path": {
+                "type": "string"
+            },
+            "keep_folders": {
+                "type": "int",
+                "defaultValue": 30
+            }
+        },
+        "variables": {
+            "folder_rows": {
+                "type": "Array",
+                "defaultValue": []
+            }
+        },
+        "annotations": [],
+        "folder": {
+            "name": "PA"
+        }
+    }
+}

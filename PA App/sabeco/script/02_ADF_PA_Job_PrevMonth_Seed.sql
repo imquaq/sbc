@@ -231,15 +231,16 @@ SET    JOB_NAME    = N'SDE_PA_KPITarget_PrevMonth',
        JOB_ORDER   = 9,
        SRC_QUERY   = @SrcQuery,
        SRC_TABLE   = N'PROC dbo.PR_RawdataKPITarget',
+       SRC_TYPE    = N'PA_APP',
        TGT_TABLE   = N'STG.PA_KPI_TARGET_FS',
        UPDATED_AT  = SYSDATETIME()
 WHERE  JOB_ID = 209;
 
 INSERT INTO ADF.PA_JOB
-      (JOB_ID, JOB_NAME, JOB_DESC, STAGE_GROUP, JOB_TYPE, JOB_ORDER, SRC_QUERY, SRC_TABLE, TGT_TABLE,
+      (JOB_ID, JOB_NAME, JOB_DESC, STAGE_GROUP, JOB_TYPE, JOB_ORDER, SRC_QUERY, SRC_TABLE, SRC_TYPE, TGT_TABLE,
        DAYS_BACK, DAYS_FORWARD, MONTHS_BACK, RUN_DAYS_OF_MONTH, MAX_RUNS_PER_DAY,
        IS_ACTIVE_FLG, UPDATED_AT)
-SELECT 209, N'SDE_PA_KPITarget_PrevMonth', N'Raw Data Chỉ tiêu của PA - chốt tháng trước (ngày 5)', N'SDE', N'MONTH', 9, @SrcQuery, N'PROC dbo.PR_RawdataKPITarget', N'STG.PA_KPI_TARGET_FS',
+SELECT 209, N'SDE_PA_KPITarget_PrevMonth', N'Raw Data Chỉ tiêu của PA - chốt tháng trước (ngày 5)', N'SDE', N'MONTH', 9, @SrcQuery, N'PROC dbo.PR_RawdataKPITarget', N'PA_APP', N'STG.PA_KPI_TARGET_FS',
        NULL, NULL, 1, N'5', 1,
        1, SYSDATETIME()
 WHERE  NOT EXISTS (SELECT 1 FROM ADF.PA_JOB WHERE JOB_ID = 209);
@@ -256,15 +257,16 @@ SET    JOB_NAME    = N'SIL_PA_KPITarget_PrevMonth',
        JOB_ORDER   = 9,
        SRC_QUERY   = @SrcQuery,
        SRC_TABLE   = N'STG.PA_KPI_TARGET_FS',
+       SRC_TYPE    = N'SYNAPSE',
        TGT_TABLE   = N'DWH.PA_KPI_TARGET_F',
        UPDATED_AT  = SYSDATETIME()
 WHERE  JOB_ID = 309;
 
 INSERT INTO ADF.PA_JOB
-      (JOB_ID, JOB_NAME, JOB_DESC, STAGE_GROUP, JOB_TYPE, JOB_ORDER, SRC_QUERY, SRC_TABLE, TGT_TABLE,
+      (JOB_ID, JOB_NAME, JOB_DESC, STAGE_GROUP, JOB_TYPE, JOB_ORDER, SRC_QUERY, SRC_TABLE, SRC_TYPE, TGT_TABLE,
        DAYS_BACK, DAYS_FORWARD, MONTHS_BACK, RUN_DAYS_OF_MONTH, MAX_RUNS_PER_DAY,
        IS_ACTIVE_FLG, UPDATED_AT)
-SELECT 309, N'SIL_PA_KPITarget_PrevMonth', N'Raw Data Chỉ tiêu của PA - chốt tháng trước (ngày 5)', N'SIL', N'MONTH', 9, @SrcQuery, N'STG.PA_KPI_TARGET_FS', N'DWH.PA_KPI_TARGET_F',
+SELECT 309, N'SIL_PA_KPITarget_PrevMonth', N'Raw Data Chỉ tiêu của PA - chốt tháng trước (ngày 5)', N'SIL', N'MONTH', 9, @SrcQuery, N'STG.PA_KPI_TARGET_FS', N'SYNAPSE', N'DWH.PA_KPI_TARGET_F',
        NULL, NULL, 1, N'5', 1,
        1, SYSDATETIME()
 WHERE  NOT EXISTS (SELECT 1 FROM ADF.PA_JOB WHERE JOB_ID = 309);
@@ -573,15 +575,16 @@ SET    JOB_NAME    = N'SDE_PA_SalesVolume_PrevMonth',
        JOB_ORDER   = 11,
        SRC_QUERY   = @SrcQuery,
        SRC_TABLE   = N'PROC dbo.PR_RawdataSalesVolumn',
+       SRC_TYPE    = N'PA_APP',
        TGT_TABLE   = N'STG.PA_SALES_VOLUME_FS',
        UPDATED_AT  = SYSDATETIME()
 WHERE  JOB_ID = 211;
 
 INSERT INTO ADF.PA_JOB
-      (JOB_ID, JOB_NAME, JOB_DESC, STAGE_GROUP, JOB_TYPE, JOB_ORDER, SRC_QUERY, SRC_TABLE, TGT_TABLE,
+      (JOB_ID, JOB_NAME, JOB_DESC, STAGE_GROUP, JOB_TYPE, JOB_ORDER, SRC_QUERY, SRC_TABLE, SRC_TYPE, TGT_TABLE,
        DAYS_BACK, DAYS_FORWARD, MONTHS_BACK, RUN_DAYS_OF_MONTH, MAX_RUNS_PER_DAY,
        IS_ACTIVE_FLG, UPDATED_AT)
-SELECT 211, N'SDE_PA_SalesVolume_PrevMonth', N'Raw Data Sản lượng bán ra - chốt tháng trước (ngày 5)', N'SDE', N'DAY', 11, @SrcQuery, N'PROC dbo.PR_RawdataSalesVolumn', N'STG.PA_SALES_VOLUME_FS',
+SELECT 211, N'SDE_PA_SalesVolume_PrevMonth', N'Raw Data Sản lượng bán ra - chốt tháng trước (ngày 5)', N'SDE', N'DAY', 11, @SrcQuery, N'PROC dbo.PR_RawdataSalesVolumn', N'PA_APP', N'STG.PA_SALES_VOLUME_FS',
        4, 26, 1, N'5', 1,
        1, SYSDATETIME()
 WHERE  NOT EXISTS (SELECT 1 FROM ADF.PA_JOB WHERE JOB_ID = 211);
@@ -598,15 +601,16 @@ SET    JOB_NAME    = N'SIL_PA_SalesVolume_PrevMonth',
        JOB_ORDER   = 11,
        SRC_QUERY   = @SrcQuery,
        SRC_TABLE   = N'STG.PA_SALES_VOLUME_FS',
+       SRC_TYPE    = N'SYNAPSE',
        TGT_TABLE   = N'DWH.PA_SALES_VOLUME_F',
        UPDATED_AT  = SYSDATETIME()
 WHERE  JOB_ID = 311;
 
 INSERT INTO ADF.PA_JOB
-      (JOB_ID, JOB_NAME, JOB_DESC, STAGE_GROUP, JOB_TYPE, JOB_ORDER, SRC_QUERY, SRC_TABLE, TGT_TABLE,
+      (JOB_ID, JOB_NAME, JOB_DESC, STAGE_GROUP, JOB_TYPE, JOB_ORDER, SRC_QUERY, SRC_TABLE, SRC_TYPE, TGT_TABLE,
        DAYS_BACK, DAYS_FORWARD, MONTHS_BACK, RUN_DAYS_OF_MONTH, MAX_RUNS_PER_DAY,
        IS_ACTIVE_FLG, UPDATED_AT)
-SELECT 311, N'SIL_PA_SalesVolume_PrevMonth', N'Raw Data Sản lượng bán ra - chốt tháng trước (ngày 5)', N'SIL', N'DAY', 11, @SrcQuery, N'STG.PA_SALES_VOLUME_FS', N'DWH.PA_SALES_VOLUME_F',
+SELECT 311, N'SIL_PA_SalesVolume_PrevMonth', N'Raw Data Sản lượng bán ra - chốt tháng trước (ngày 5)', N'SIL', N'DAY', 11, @SrcQuery, N'STG.PA_SALES_VOLUME_FS', N'SYNAPSE', N'DWH.PA_SALES_VOLUME_F',
        4, 26, 1, N'5', 1,
        1, SYSDATETIME()
 WHERE  NOT EXISTS (SELECT 1 FROM ADF.PA_JOB WHERE JOB_ID = 311);
@@ -814,15 +818,16 @@ SET    JOB_NAME    = N'SDE_PA_ShareOfTable_PrevMonth',
        JOB_ORDER   = 12,
        SRC_QUERY   = @SrcQuery,
        SRC_TABLE   = N'PROC dbo.PR_RawdataShareOfTable',
+       SRC_TYPE    = N'PA_APP',
        TGT_TABLE   = N'STG.PA_SHARE_OF_TABLE_FS',
        UPDATED_AT  = SYSDATETIME()
 WHERE  JOB_ID = 212;
 
 INSERT INTO ADF.PA_JOB
-      (JOB_ID, JOB_NAME, JOB_DESC, STAGE_GROUP, JOB_TYPE, JOB_ORDER, SRC_QUERY, SRC_TABLE, TGT_TABLE,
+      (JOB_ID, JOB_NAME, JOB_DESC, STAGE_GROUP, JOB_TYPE, JOB_ORDER, SRC_QUERY, SRC_TABLE, SRC_TYPE, TGT_TABLE,
        DAYS_BACK, DAYS_FORWARD, MONTHS_BACK, RUN_DAYS_OF_MONTH, MAX_RUNS_PER_DAY,
        IS_ACTIVE_FLG, UPDATED_AT)
-SELECT 212, N'SDE_PA_ShareOfTable_PrevMonth', N'Raw Data Share of Table - chốt tháng trước (ngày 5)', N'SDE', N'DAY', 12, @SrcQuery, N'PROC dbo.PR_RawdataShareOfTable', N'STG.PA_SHARE_OF_TABLE_FS',
+SELECT 212, N'SDE_PA_ShareOfTable_PrevMonth', N'Raw Data Share of Table - chốt tháng trước (ngày 5)', N'SDE', N'DAY', 12, @SrcQuery, N'PROC dbo.PR_RawdataShareOfTable', N'PA_APP', N'STG.PA_SHARE_OF_TABLE_FS',
        4, 26, 1, N'5', 1,
        1, SYSDATETIME()
 WHERE  NOT EXISTS (SELECT 1 FROM ADF.PA_JOB WHERE JOB_ID = 212);
@@ -839,15 +844,16 @@ SET    JOB_NAME    = N'SIL_PA_ShareOfTable_PrevMonth',
        JOB_ORDER   = 12,
        SRC_QUERY   = @SrcQuery,
        SRC_TABLE   = N'STG.PA_SHARE_OF_TABLE_FS',
+       SRC_TYPE    = N'SYNAPSE',
        TGT_TABLE   = N'DWH.PA_SHARE_OF_TABLE_F',
        UPDATED_AT  = SYSDATETIME()
 WHERE  JOB_ID = 312;
 
 INSERT INTO ADF.PA_JOB
-      (JOB_ID, JOB_NAME, JOB_DESC, STAGE_GROUP, JOB_TYPE, JOB_ORDER, SRC_QUERY, SRC_TABLE, TGT_TABLE,
+      (JOB_ID, JOB_NAME, JOB_DESC, STAGE_GROUP, JOB_TYPE, JOB_ORDER, SRC_QUERY, SRC_TABLE, SRC_TYPE, TGT_TABLE,
        DAYS_BACK, DAYS_FORWARD, MONTHS_BACK, RUN_DAYS_OF_MONTH, MAX_RUNS_PER_DAY,
        IS_ACTIVE_FLG, UPDATED_AT)
-SELECT 312, N'SIL_PA_ShareOfTable_PrevMonth', N'Raw Data Share of Table - chốt tháng trước (ngày 5)', N'SIL', N'DAY', 12, @SrcQuery, N'STG.PA_SHARE_OF_TABLE_FS', N'DWH.PA_SHARE_OF_TABLE_F',
+SELECT 312, N'SIL_PA_ShareOfTable_PrevMonth', N'Raw Data Share of Table - chốt tháng trước (ngày 5)', N'SIL', N'DAY', 12, @SrcQuery, N'STG.PA_SHARE_OF_TABLE_FS', N'SYNAPSE', N'DWH.PA_SHARE_OF_TABLE_F',
        4, 26, 1, N'5', 1,
        1, SYSDATETIME()
 WHERE  NOT EXISTS (SELECT 1 FROM ADF.PA_JOB WHERE JOB_ID = 312);

@@ -1,7 +1,7 @@
 {
     "name": "PA SDE JOB",
     "properties": {
-        "description": "Chạy 1 yêu cầu SDE: copy kết quả SRC_QUERY từ PA App vào bảng STG, ghi DONE/FAILED vào ADF.PA_RUN_REQUEST.",
+        "description": "Chạy 1 yêu cầu SDE: copy kết quả SRC_QUERY từ PA App vào bảng STG, ghi DONE/FAILED vào ADF.PA_RUN_REQUEST. translator = mapping cột từ ADF.PA_JOB_COLUMN, không khai thì ghép theo tên cột.",
         "activities": [
             {
                 "name": "Copy_To_STG",
@@ -34,7 +34,11 @@
                         "writeBehavior": "insert",
                         "sqlWriterUseTableLock": false
                     },
-                    "enableStaging": false
+                    "enableStaging": false,
+                    "translator": {
+                        "value": "@json(pipeline().parameters.translator)",
+                        "type": "Expression"
+                    }
                 },
                 "inputs": [
                     {
@@ -201,6 +205,10 @@
             },
             "tgt_table": {
                 "type": "string"
+            },
+            "translator": {
+                "type": "string",
+                "defaultValue": "{\"type\":\"TabularTranslator\"}"
             }
         },
         "annotations": [],

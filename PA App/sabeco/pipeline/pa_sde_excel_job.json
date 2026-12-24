@@ -1,0 +1,441 @@
+{
+    "name": "PA SDE EXCEL JOB",
+    "properties": {
+        "description": "Chạy 1 yêu cầu SDE Excel: copy 1 sheet từ file trong thư mục ngày (src_path = <SRC_PATH>/yyyyMMdd) vào bảng STG theo mapping ADF.PA_JOB_COLUMN, kiểm tra tiêu đề, xóa dòng tiêu đề và dòng trống, ghi DONE/FAILED vào ADF.PA_RUN_REQUEST.",
+        "activities": [
+            {
+                "name": "If_File_Copied",
+                "type": "IfCondition",
+                "dependsOn": [],
+                "userProperties": [],
+                "typeProperties": {
+                    "expression": {
+                        "value": "@pipeline().parameters.file_copied",
+                        "type": "Expression"
+                    },
+                    "ifFalseActivities": [
+                        {
+                            "name": "Set_Failed_File",
+                            "type": "SqlServerStoredProcedure",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.00:10:00",
+                                "retry": 1,
+                                "retryIntervalInSeconds": 60,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "storedProcedureName": "[ADF].[PA_SET_RUN_STATUS]",
+                                "storedProcedureParameters": {
+                                    "RequestId": {
+                                        "value": {
+                                            "value": "@pipeline().parameters.request_id",
+                                            "type": "Expression"
+                                        },
+                                        "type": "Int64"
+                                    },
+                                    "Status": {
+                                        "value": "FAILED",
+                                        "type": "String"
+                                    },
+                                    "Message": {
+                                        "value": {
+                                            "value": "@concat('Lỗi: ', concat('Không xóa hoặc copy lại được thư mục ngày ', pipeline().parameters.src_path, ' nên không đọc file ', pipeline().parameters.src_file, ': chi tiết ở ForEach_Excel_Path của PA SDE MASTER'))",
+                                            "type": "Expression"
+                                        },
+                                        "type": "String"
+                                    },
+                                    "RowCnt": {
+                                        "value": null,
+                                        "type": "Int64"
+                                    }
+                                }
+                            },
+                            "linkedServiceName": {
+                                "referenceName": "sbcdwddev",
+                                "type": "LinkedServiceReference"
+                            }
+                        },
+                        {
+                            "name": "Fail_File",
+                            "type": "Fail",
+                            "dependsOn": [
+                                {
+                                    "activity": "Set_Failed_File",
+                                    "dependencyConditions": [
+                                        "Completed"
+                                    ]
+                                }
+                            ],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "message": {
+                                    "value": "@concat(pipeline().parameters.job_name, ': ', concat('Không xóa hoặc copy lại được thư mục ngày ', pipeline().parameters.src_path, ' nên không đọc file ', pipeline().parameters.src_file, ': chi tiết ở ForEach_Excel_Path của PA SDE MASTER'))",
+                                    "type": "Expression"
+                                },
+                                "errorCode": "500"
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "Copy_To_STG",
+                "type": "Copy",
+                "dependsOn": [
+                    {
+                        "activity": "If_File_Copied",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.01:00:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "source": {
+                        "type": "ExcelSource",
+                        "storeSettings": {
+                            "type": "AzureBlobStorageReadSettings",
+                            "recursive": false
+                        }
+                    },
+                    "sink": {
+                        "type": "SqlServerSink",
+                        "preCopyScript": {
+                            "value": "TRUNCATE TABLE @{pipeline().parameters.tgt_table}",
+                            "type": "Expression"
+                        },
+                        "writeBehavior": "insert",
+                        "sqlWriterUseTableLock": false
+                    },
+                    "enableStaging": false,
+                    "translator": {
+                        "value": "@json(pipeline().parameters.translator)",
+                        "type": "Expression"
+                    }
+                },
+                "inputs": [
+                    {
+                        "referenceName": "PA_EXC_EXCEL",
+                        "type": "DatasetReference",
+                        "parameters": {
+                            "Container": {
+                                "value": "@first(split(pipeline().parameters.src_path, '/'))",
+                                "type": "Expression"
+                            },
+                            "Folder": {
+                                "value": "@join(skip(split(pipeline().parameters.src_path, '/'), 1), '/')",
+                                "type": "Expression"
+                            },
+                            "FileName": {
+                                "value": "@pipeline().parameters.src_file",
+                                "type": "Expression"
+                            },
+                            "SheetName": {
+                                "value": "@pipeline().parameters.src_sheet",
+                                "type": "Expression"
+                            },
+                            "Range": {
+                                "value": "@pipeline().parameters.src_start_cell",
+                                "type": "Expression"
+                            }
+                        }
+                    }
+                ],
+                "outputs": [
+                    {
+                        "referenceName": "Sql_Server_Dev",
+                        "type": "DatasetReference",
+                        "parameters": {
+                            "Schema_Name": {
+                                "value": "@first(split(pipeline().parameters.tgt_table, '.'))",
+                                "type": "Expression"
+                            },
+                            "Table_Name": {
+                                "value": "@last(split(pipeline().parameters.tgt_table, '.'))",
+                                "type": "Expression"
+                            }
+                        }
+                    }
+                ]
+            },
+            {
+                "name": "Set_Failed_Copy",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [
+                    {
+                        "activity": "Copy_To_STG",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "storedProcedureName": "[ADF].[PA_SET_RUN_STATUS]",
+                    "storedProcedureParameters": {
+                        "RequestId": {
+                            "value": {
+                                "value": "@pipeline().parameters.request_id",
+                                "type": "Expression"
+                            },
+                            "type": "Int64"
+                        },
+                        "Status": {
+                            "value": "FAILED",
+                            "type": "String"
+                        },
+                        "Message": {
+                            "value": {
+                                "value": "@concat('Lỗi: ', if(greater(length(activity('Copy_To_STG').error.message), 3900), substring(activity('Copy_To_STG').error.message, 0, 3900), activity('Copy_To_STG').error.message))",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        },
+                        "RowCnt": {
+                            "value": null,
+                            "type": "Int64"
+                        }
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "sbcdwddev",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
+                "name": "Fail_Copy",
+                "type": "Fail",
+                "dependsOn": [
+                    {
+                        "activity": "Set_Failed_Copy",
+                        "dependencyConditions": [
+                            "Completed"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "message": {
+                        "value": "@concat(pipeline().parameters.job_name, ': ', activity('Copy_To_STG').error.message)",
+                        "type": "Expression"
+                    },
+                    "errorCode": "500"
+                }
+            },
+            {
+                "name": "Check_Header",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [
+                    {
+                        "activity": "Copy_To_STG",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "storedProcedureName": "[ADF].[PA_CHECK_EXCEL_HEADER]",
+                    "storedProcedureParameters": {
+                        "JobId": {
+                            "value": {
+                                "value": "@pipeline().parameters.job_id",
+                                "type": "Expression"
+                            },
+                            "type": "Int32"
+                        }
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "sbcdwddev",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
+                "name": "Set_Failed_Header",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [
+                    {
+                        "activity": "Check_Header",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "storedProcedureName": "[ADF].[PA_SET_RUN_STATUS]",
+                    "storedProcedureParameters": {
+                        "RequestId": {
+                            "value": {
+                                "value": "@pipeline().parameters.request_id",
+                                "type": "Expression"
+                            },
+                            "type": "Int64"
+                        },
+                        "Status": {
+                            "value": "FAILED",
+                            "type": "String"
+                        },
+                        "Message": {
+                            "value": {
+                                "value": "@concat('Lỗi: ', if(greater(length(last(split(activity('Check_Header').error.message, 'Error Message: '))), 3900), substring(last(split(activity('Check_Header').error.message, 'Error Message: ')), 0, 3900), last(split(activity('Check_Header').error.message, 'Error Message: '))))",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        },
+                        "RowCnt": {
+                            "value": null,
+                            "type": "Int64"
+                        }
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "sbcdwddev",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
+                "name": "Fail_Header",
+                "type": "Fail",
+                "dependsOn": [
+                    {
+                        "activity": "Set_Failed_Header",
+                        "dependencyConditions": [
+                            "Completed"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "message": {
+                        "value": "@concat(pipeline().parameters.job_name, ': ', last(split(activity('Check_Header').error.message, 'Error Message: ')))",
+                        "type": "Expression"
+                    },
+                    "errorCode": "500"
+                }
+            },
+            {
+                "name": "Set_Done",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [
+                    {
+                        "activity": "Check_Header",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "storedProcedureName": "[ADF].[PA_SET_RUN_STATUS]",
+                    "storedProcedureParameters": {
+                        "RequestId": {
+                            "value": {
+                                "value": "@pipeline().parameters.request_id",
+                                "type": "Expression"
+                            },
+                            "type": "Int64"
+                        },
+                        "Status": {
+                            "value": "DONE",
+                            "type": "String"
+                        },
+                        "Message": {
+                            "value": {
+                                "value": "@concat('Copy xong: ', string(sub(activity('Copy_To_STG').output.rowsCopied, 1)), ' dòng (không tính tiêu đề, có thể gồm dòng trống) từ ', pipeline().parameters.src_file, ' vào ', pipeline().parameters.tgt_table)",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        },
+                        "RowCnt": {
+                            "value": {
+                                "value": "@sub(activity('Copy_To_STG').output.rowsCopied, 1)",
+                                "type": "Expression"
+                            },
+                            "type": "Int64"
+                        }
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "sbcdwddev",
+                    "type": "LinkedServiceReference"
+                }
+            }
+        ],
+        "parameters": {
+            "request_id": {
+                "type": "string"
+            },
+            "job_id": {
+                "type": "string"
+            },
+            "job_name": {
+                "type": "string"
+            },
+            "src_path": {
+                "type": "string"
+            },
+            "src_file": {
+                "type": "string"
+            },
+            "src_sheet": {
+                "type": "string"
+            },
+            "src_start_cell": {
+                "type": "string"
+            },
+            "tgt_table": {
+                "type": "string"
+            },
+            "translator": {
+                "type": "string"
+            },
+            "file_copied": {
+                "type": "bool"
+            }
+        },
+        "annotations": [],
+        "folder": {
+            "name": "PA"
+        }
+    }
+}
