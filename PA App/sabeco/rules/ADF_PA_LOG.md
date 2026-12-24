@@ -59,8 +59,8 @@ Khóa để đếm trùng là khóa merge của từng proc (ghi ở đầu mỗ
 | Proc | `LOG_SOURCE` | Ghi | `STEP_NAME` |
 |---|---|---|---|
 | `ADF.MERGE_PA_*` | `MERGE` | `DUPLICATE`, `ERROR` | `Kiểm tra STG`, `Đếm trùng khóa`, `Lọc trùng khóa`, `UPDATE DWH`, `Xóa mềm ở DWH`, `INSERT vào DWH`; riêng ShareOfTable có `Xóa dòng trùng khóa ở DWH` |
-| `ADF.PA_SET_RUN_STATUS` | `JOB` | `SUCCESS`, `ERROR` | `Copy PA App -> STG`, `Merge STG -> DWH` |
-| `ADF.PA_GET_RUN_JOBS` | `JOB` | `ERROR`: khoảng ngày sai, thiếu `SRC_QUERY`, thiếu `CYCLE`, sai `JOB_TYPE` | `Kiểm tra yêu cầu` |
+| `ADF.PA_SET_RUN_STATUS` | `JOB` | `SUCCESS`, `ERROR` | `Copy PA App -> STG`, `Copy Excel -> STG` (gồm lỗi lệch tiêu đề), `Merge STG -> DWH` |
+| `ADF.PA_GET_RUN_JOBS` | `JOB` | `ERROR`: khoảng ngày sai, thiếu `SRC_QUERY`, thiếu `CYCLE`, sai `JOB_TYPE`, cấu hình Excel hoặc mapping cột thiếu / sai | `Kiểm tra yêu cầu` |
 | `ADF.PA_PREPARE_RUN_REQUEST` | `JOB`, `PIPELINE` | `ERROR`: RUNNING quá 30 phút | `Dọn yêu cầu treo`, `Dọn lần chạy treo` |
 | `ADF.PA_CLOSE_MANUAL_REQUEST` | `JOB` | `ERROR`: yêu cầu chạy tay chưa được chạy | `Kết thúc chạy tay` |
 | `ADF.PA_SET_PIPELINE_RUN` | `PIPELINE` | `SUCCESS` cuối lần chạy, hoặc `ERROR` | NULL |

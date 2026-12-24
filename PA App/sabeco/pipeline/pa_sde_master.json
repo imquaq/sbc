@@ -1,7 +1,7 @@
 {
     "name": "PA SDE MASTER",
     "properties": {
-        "description": "Lấy yêu cầu SDE PENDING hôm nay (ADF.PA_GET_RUN_JOBS) và chạy PA SDE JOB cho từng yêu cầu, tối đa 4 job song song.",
+        "description": "Lấy yêu cầu SDE PENDING hôm nay (ADF.PA_GET_RUN_JOBS); có job Excel thì với mỗi SRC_PATH: xóa thư mục ngày <SRC_PATH>/yyyyMMdd (giờ VN) nếu đã có, copy lại toàn bộ file ở SRC_PATH vào đó; chạy tối đa 4 job song song: SRC_TYPE = EXCEL -> PA SDE EXCEL JOB (đọc file trong thư mục ngày), còn lại -> PA SDE JOB; mỗi SRC_PATH gọi PA SDE EXCEL CLEANUP để chỉ giữ 30 thư mục ngày mới nhất.",
         "activities": [
             {
                 "name": "Get_Run_Jobs",
@@ -37,11 +37,297 @@
                 }
             },
             {
+                "name": "Set_Folder_Date",
+                "type": "SetVariable",
+                "dependsOn": [
+                    {
+                        "activity": "Get_Run_Jobs",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "variableName": "folder_date",
+                    "value": {
+                        "value": "@formatDateTime(convertTimeZone(utcNow(), 'UTC', 'SE Asia Standard Time'), 'yyyyMMdd')",
+                        "type": "Expression"
+                    }
+                }
+            },
+            {
+                "name": "Filter_Excel_File",
+                "type": "Filter",
+                "dependsOn": [
+                    {
+                        "activity": "Set_Folder_Date",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@activity('Get_Run_Jobs').output.value",
+                        "type": "Expression"
+                    },
+                    "condition": {
+                        "value": "@equals(int(item().FILE_NO), 1)",
+                        "type": "Expression"
+                    }
+                }
+            },
+            {
+                "name": "ForEach_Excel_File",
+                "type": "ForEach",
+                "dependsOn": [
+                    {
+                        "activity": "Filter_Excel_File",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@activity('Filter_Excel_File').output.value",
+                        "type": "Expression"
+                    },
+                    "isSequential": false,
+                    "batchCount": 4,
+                    "activities": [
+                        {
+                            "name": "Add_Excel_Path",
+                            "type": "AppendVariable",
+                            "dependsOn": [],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "variableName": "excel_paths",
+                                "value": {
+                                    "value": "@item().SRC_PATH",
+                                    "type": "Expression"
+                                }
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "ForEach_Excel_Path",
+                "type": "ForEach",
+                "dependsOn": [
+                    {
+                        "activity": "ForEach_Excel_File",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@union(variables('excel_paths'), variables('excel_paths'))",
+                        "type": "Expression"
+                    },
+                    "isSequential": false,
+                    "batchCount": 4,
+                    "activities": [
+                        {
+                            "name": "Check_Folder_Date",
+                            "type": "GetMetadata",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.00:10:00",
+                                "retry": 1,
+                                "retryIntervalInSeconds": 60,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "dataset": {
+                                    "referenceName": "PA_EXC_FOLDER",
+                                    "type": "DatasetReference",
+                                    "parameters": {
+                                        "Container": {
+                                            "value": "@first(split(item(), '/'))",
+                                            "type": "Expression"
+                                        },
+                                        "Folder": {
+                                            "value": "@join(skip(split(concat(item(), '/', variables('folder_date')), '/'), 1), '/')",
+                                            "type": "Expression"
+                                        }
+                                    }
+                                },
+                                "fieldList": [
+                                    "exists"
+                                ],
+                                "storeSettings": {
+                                    "type": "AzureBlobStorageReadSettings",
+                                    "recursive": true
+                                },
+                                "formatSettings": {
+                                    "type": "BinaryReadSettings"
+                                }
+                            }
+                        },
+                        {
+                            "name": "If_Folder_Exists",
+                            "type": "IfCondition",
+                            "dependsOn": [
+                                {
+                                    "activity": "Check_Folder_Date",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "expression": {
+                                    "value": "@activity('Check_Folder_Date').output.exists",
+                                    "type": "Expression"
+                                },
+                                "ifTrueActivities": [
+                                    {
+                                        "name": "Delete_Folder_Date",
+                                        "type": "Delete",
+                                        "dependsOn": [],
+                                        "policy": {
+                                            "timeout": "0.00:10:00",
+                                            "retry": 1,
+                                            "retryIntervalInSeconds": 60,
+                                            "secureOutput": false,
+                                            "secureInput": false
+                                        },
+                                        "userProperties": [],
+                                        "typeProperties": {
+                                            "dataset": {
+                                                "referenceName": "PA_EXC_FOLDER",
+                                                "type": "DatasetReference",
+                                                "parameters": {
+                                                    "Container": {
+                                                        "value": "@first(split(item(), '/'))",
+                                                        "type": "Expression"
+                                                    },
+                                                    "Folder": {
+                                                        "value": "@join(skip(split(concat(item(), '/', variables('folder_date')), '/'), 1), '/')",
+                                                        "type": "Expression"
+                                                    }
+                                                }
+                                            },
+                                            "enableLogging": false,
+                                            "storeSettings": {
+                                                "type": "AzureBlobStorageReadSettings",
+                                                "recursive": true
+                                            }
+                                        }
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "name": "Copy_To_Folder_Date",
+                            "type": "Copy",
+                            "dependsOn": [
+                                {
+                                    "activity": "If_Folder_Exists",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "policy": {
+                                "timeout": "0.00:30:00",
+                                "retry": 1,
+                                "retryIntervalInSeconds": 60,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "source": {
+                                    "type": "BinarySource",
+                                    "storeSettings": {
+                                        "type": "AzureBlobStorageReadSettings",
+                                        "recursive": false,
+                                        "wildcardFileName": "*"
+                                    }
+                                },
+                                "sink": {
+                                    "type": "BinarySink",
+                                    "storeSettings": {
+                                        "type": "AzureBlobStorageWriteSettings"
+                                    }
+                                },
+                                "enableStaging": false
+                            },
+                            "inputs": [
+                                {
+                                    "referenceName": "PA_EXC_FOLDER",
+                                    "type": "DatasetReference",
+                                    "parameters": {
+                                        "Container": {
+                                            "value": "@first(split(item(), '/'))",
+                                            "type": "Expression"
+                                        },
+                                        "Folder": {
+                                            "value": "@join(skip(split(item(), '/'), 1), '/')",
+                                            "type": "Expression"
+                                        }
+                                    }
+                                }
+                            ],
+                            "outputs": [
+                                {
+                                    "referenceName": "PA_EXC_FOLDER",
+                                    "type": "DatasetReference",
+                                    "parameters": {
+                                        "Container": {
+                                            "value": "@first(split(item(), '/'))",
+                                            "type": "Expression"
+                                        },
+                                        "Folder": {
+                                            "value": "@join(skip(split(concat(item(), '/', variables('folder_date')), '/'), 1), '/')",
+                                            "type": "Expression"
+                                        }
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "name": "Mark_Copy_Failed",
+                            "type": "AppendVariable",
+                            "dependsOn": [
+                                {
+                                    "activity": "Copy_To_Folder_Date",
+                                    "dependencyConditions": [
+                                        "Failed",
+                                        "Skipped"
+                                    ]
+                                }
+                            ],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "variableName": "failed_paths",
+                                "value": {
+                                    "value": "@item()",
+                                    "type": "Expression"
+                                }
+                            }
+                        }
+                    ]
+                }
+            },
+            {
                 "name": "ForEach_Job",
                 "type": "ForEach",
                 "dependsOn": [
                     {
-                        "activity": "Get_Run_Jobs",
+                        "activity": "ForEach_Excel_Path",
                         "dependencyConditions": [
                             "Succeeded"
                         ]
@@ -57,33 +343,151 @@
                     "batchCount": 4,
                     "activities": [
                         {
-                            "name": "Exec_Job",
+                            "name": "If_Excel",
+                            "type": "IfCondition",
+                            "dependsOn": [],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "expression": {
+                                    "value": "@equals(item().SRC_TYPE, 'EXCEL')",
+                                    "type": "Expression"
+                                },
+                                "ifTrueActivities": [
+                                    {
+                                        "name": "Exec_Excel_Job",
+                                        "type": "ExecutePipeline",
+                                        "dependsOn": [],
+                                        "userProperties": [],
+                                        "typeProperties": {
+                                            "pipeline": {
+                                                "referenceName": "PA SDE EXCEL JOB",
+                                                "type": "PipelineReference"
+                                            },
+                                            "waitOnCompletion": true,
+                                            "parameters": {
+                                                "request_id": {
+                                                    "value": "@string(item().REQUEST_ID)",
+                                                    "type": "Expression"
+                                                },
+                                                "job_id": {
+                                                    "value": "@string(item().JOB_ID)",
+                                                    "type": "Expression"
+                                                },
+                                                "job_name": {
+                                                    "value": "@item().JOB_NAME",
+                                                    "type": "Expression"
+                                                },
+                                                "src_path": {
+                                                    "value": "@concat(item().SRC_PATH, '/', variables('folder_date'))",
+                                                    "type": "Expression"
+                                                },
+                                                "src_file": {
+                                                    "value": "@item().SRC_FILE",
+                                                    "type": "Expression"
+                                                },
+                                                "src_sheet": {
+                                                    "value": "@item().SRC_SHEET",
+                                                    "type": "Expression"
+                                                },
+                                                "src_start_cell": {
+                                                    "value": "@item().SRC_START_CELL",
+                                                    "type": "Expression"
+                                                },
+                                                "tgt_table": {
+                                                    "value": "@item().TGT_TABLE",
+                                                    "type": "Expression"
+                                                },
+                                                "translator": {
+                                                    "value": "@item().TRANSLATOR",
+                                                    "type": "Expression"
+                                                },
+                                                "file_copied": {
+                                                    "value": "@not(contains(variables('failed_paths'), item().SRC_PATH))",
+                                                    "type": "Expression"
+                                                }
+                                            }
+                                        }
+                                    }
+                                ],
+                                "ifFalseActivities": [
+                                    {
+                                        "name": "Exec_Job",
+                                        "type": "ExecutePipeline",
+                                        "dependsOn": [],
+                                        "userProperties": [],
+                                        "typeProperties": {
+                                            "pipeline": {
+                                                "referenceName": "PA SDE JOB",
+                                                "type": "PipelineReference"
+                                            },
+                                            "waitOnCompletion": true,
+                                            "parameters": {
+                                                "request_id": {
+                                                    "value": "@string(item().REQUEST_ID)",
+                                                    "type": "Expression"
+                                                },
+                                                "job_name": {
+                                                    "value": "@item().JOB_NAME",
+                                                    "type": "Expression"
+                                                },
+                                                "src_query": {
+                                                    "value": "@item().SRC_QUERY",
+                                                    "type": "Expression"
+                                                },
+                                                "tgt_table": {
+                                                    "value": "@item().TGT_TABLE",
+                                                    "type": "Expression"
+                                                },
+                                                "translator": {
+                                                    "value": "@item().TRANSLATOR",
+                                                    "type": "Expression"
+                                                }
+                                            }
+                                        }
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "ForEach_Cleanup",
+                "type": "ForEach",
+                "dependsOn": [
+                    {
+                        "activity": "ForEach_Excel_Path",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@union(variables('excel_paths'), variables('excel_paths'))",
+                        "type": "Expression"
+                    },
+                    "isSequential": false,
+                    "batchCount": 4,
+                    "activities": [
+                        {
+                            "name": "Exec_Cleanup",
                             "type": "ExecutePipeline",
                             "dependsOn": [],
                             "userProperties": [],
                             "typeProperties": {
                                 "pipeline": {
-                                    "referenceName": "PA SDE JOB",
+                                    "referenceName": "PA SDE EXCEL CLEANUP",
                                     "type": "PipelineReference"
                                 },
-                                "waitOnCompletion": true,
+                                "waitOnCompletion": false,
                                 "parameters": {
-                                    "request_id": {
-                                        "value": "@string(item().REQUEST_ID)",
+                                    "src_path": {
+                                        "value": "@item()",
                                         "type": "Expression"
                                     },
-                                    "job_name": {
-                                        "value": "@item().JOB_NAME",
-                                        "type": "Expression"
-                                    },
-                                    "src_query": {
-                                        "value": "@item().SRC_QUERY",
-                                        "type": "Expression"
-                                    },
-                                    "tgt_table": {
-                                        "value": "@item().TGT_TABLE",
-                                        "type": "Expression"
-                                    }
+                                    "keep_folders": 30
                                 }
                             }
                         }
@@ -103,6 +507,19 @@
         "annotations": [],
         "folder": {
             "name": "PA"
+        },
+        "variables": {
+            "folder_date": {
+                "type": "String"
+            },
+            "excel_paths": {
+                "type": "Array",
+                "defaultValue": []
+            },
+            "failed_paths": {
+                "type": "Array",
+                "defaultValue": []
+            }
         }
     }
 }

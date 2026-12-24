@@ -1,6 +1,6 @@
 # Quy tắc bảng `ADF.PA_JOB`
 
-Bảng cấu hình các job nạp dữ liệu PA. Mỗi dòng là một job. Pipeline đọc bảng này để biết chạy câu lệnh gì, ghi vào đâu và chạy lúc nào.
+Bảng cấu hình các job nạp dữ liệu PA. Mỗi dòng là một job; riêng job nguồn Excel xem mục 8. Pipeline đọc bảng này để biết chạy câu lệnh gì, ghi vào đâu và chạy lúc nào.
 
 Script tạo bảng: [`table/adf/01_ADF_PA_Job.sql`](../table/adf/01_ADF_PA_Job.sql)
 
@@ -28,9 +28,11 @@ Bảng DWH và view dùng hậu tố `_<X>` (`DWH.PA_<NAME>_<X>`, `DWH.VW_PA_<NA
 |---|---|---|
 | `JOB_ID` | `NN` (vd 11) | `100 + NN` (vd 111) |
 | `JOB_ID` job chốt tháng trước | `200 + NN` (vd 211) | `300 + NN` (vd 311) |
+| `JOB_ID` job Excel | `400 + NN` (401–413) | `500 + NN` (501–513) |
 | `JOB_NAME` | `SDE_PA_<Name>` | `SIL_PA_<Name>` |
 | `STAGE_GROUP` | `SDE` | `SIL` |
 | `JOB_TYPE` | `MASTERDATA`, `DAY` hoặc `MONTH` (xem mục 4) | Giống job SDE đi cặp |
+| `SRC_TYPE` | `PA_APP` (hoặc `EXCEL`, mục 8) | `SYNAPSE` |
 | `SRC_TABLE` | `PROC` + tên stored báo cáo gốc trên PA App (vd `PROC dbo.PR_RawdataSalesVolumn`). Chỉ để tra cứu: job chạy `SRC_QUERY`, không gọi stored này | `STG.PA_<NAME>_<X>S` (vd `STG.PA_SALES_VOLUME_FS`) |
 | `TGT_TABLE` | `STG.PA_<NAME>_<X>S` | `DWH.PA_<NAME>_<X>` (vd `DWH.PA_OUTLET_D`) |
 
@@ -40,7 +42,7 @@ Bảng DWH và view dùng hậu tố `_<X>` (`DWH.PA_<NAME>_<X>`, `DWH.VW_PA_<NA
 
 ## 3. `SRC_QUERY`: câu lệnh của job
 
-Bắt buộc với mọi job. Job có `SRC_QUERY` trống sẽ bị đánh FAILED khi đến lượt chạy.
+Bắt buộc với mọi job, trừ job SDE Excel (`SRC_TYPE = 'EXCEL'`, để NULL). Job có `SRC_QUERY` trống sẽ bị đánh FAILED khi đến lượt chạy.
 
 ### Job SDE: viết một trong 2 dạng
 
@@ -136,6 +138,7 @@ Giá trị script nạp job đã đặt:
 | Job | `RUN_DAYS_OF_MONTH` | `MAX_RUNS_PER_DAY` | Chạy |
 |---|---|---|---|
 | Job thường, mọi loại (01–13) | NULL | NULL | Mỗi lần trigger |
+| Excel (401–413) | NULL | NULL | Mỗi lần trigger |
 | Chốt tháng trước (209, 211, 212) | 5 | 1 | 1 lần vào ngày 5 hằng tháng |
 
 `RUN_DAYS_OF_MONTH`: các ngày cách nhau dấu phẩy, `L` = ngày cuối tháng, vd `'1,15,L'`. Khoảng trắng được bỏ qua.
@@ -178,3 +181,76 @@ WHERE  JOB_ID IN (11, 111);   -- tắt cả SDE và SIL của cùng bảng
 ```sql
 SELECT TOP 20 * FROM ADF.PA_RUN_REQUEST WHERE JOB_ID IN (11, 111) ORDER BY REQUESTED_AT DESC;
 ```
+
+## 8. Job nguồn Excel
+
+File Excel trên Blob đi chung luồng với PA App: `PA MASTER PIPELINE` → `PA SDE MASTER` → `PA SDE EXCEL JOB` (Blob → STG) → `PA SIL JOB` (merge vào `DWH.PA_EXC_*`). Nạp sẵn 13 cặp job 401–413 / 501–513 bằng `script/03_ADF_PA_Job_Excel_Seed.sql`: `MASTERDATA`, `MAX_RUNS_PER_DAY` = NULL (chạy mỗi lần trigger, đọc lại file gốc mới nhất).
+
+### Khai file: `ADF.PA_JOB` (chỉ job SDE)
+
+| Cột | Ý nghĩa | Ví dụ |
+|---|---|---|
+| `SRC_TYPE` | `EXCEL` | |
+| `SRC_PATH` | Container, hoặc container/thư mục. Storage account nằm trong linked service `SBC_Blob_Storage` | `pa-excel`, `pa-excel/RAW/2026` |
+| `SRC_FILE` | Tên file, đúng cả dấu và đuôi | `Product Mapping.xlsx` |
+| `SRC_SHEET` | Tên sheet | `Product` |
+| `SRC_START_CELL` | Ô đầu tiên của dòng tiêu đề, 1 ô | `A2` |
+
+```sql
+UPDATE ADF.PA_JOB
+SET    SRC_FILE = N'Tracking Call (T1-T12-2026).xlsx', UPDATED_AT = SYSDATETIME()
+WHERE  JOB_ID IN (412, 413);
+```
+
+### Thư mục ngày `yyyyMMdd`
+
+Mỗi lần chạy có job Excel, `PA SDE MASTER` xóa thư mục `SRC_PATH/yyyyMMdd` (ngày kéo, giờ VN) nếu đã có, copy lại toàn bộ file ở `SRC_PATH` vào đó, rồi **chỉ đọc bản trong thư mục đó**. Ví dụ ngày 24/12/2026: `pa-excel/Product Mapping.xlsx` → `pa-excel/20261224/Product Mapping.xlsx`.
+
+- `SRC_PATH` vẫn khai nơi người dùng để file (`pa-excel`), không khai thư mục ngày.
+- Là copy, không phải di chuyển: file gốc giữ nguyên. Copy mọi file nằm ngay trong `SRC_PATH`, kể cả khi chạy tay 1 job; không copy thư mục con.
+- Một ngày chỉ có 1 thư mục dù chạy nhiều lần. Sau mỗi lần chạy, thư mục giống hệt file gốc lúc đó: file đã đổi tên hoặc bị xóa ở `SRC_PATH` không còn bản cũ.
+- Thiếu file hoặc sai tên: chỉ các job của file đó FAILED ở bước đọc file. Xóa hoặc copy thư mục bị lỗi: mọi job Excel của `SRC_PATH` đó FAILED, không đọc bản cũ; job PA App vẫn chạy.
+- **Dọn thư mục cũ:** sau khi copy, pipeline `PA SDE EXCEL CLEANUP` giữ **30 thư mục ngày mới nhất** của mỗi `SRC_PATH`, xóa hẳn các thư mục cũ hơn.
+  - Đếm theo số thư mục, không theo số ngày: ngày không kéo Excel thì không có thư mục nên không tính.
+  - Chỉ xóa thư mục có tên đúng 8 chữ số và là ngày hợp lệ. File gốc trong `SRC_PATH` và thư mục tên khác không bị đụng tới. Không tự đặt thư mục khác tên dạng `yyyyMMdd` trong `SRC_PATH`.
+  - Dọn lỗi thì chỉ pipeline dọn báo Failed trên ADF Monitor (không ghi `ADF.PA_LOG`), không ảnh hưởng job; lần chạy Excel sau dọn lại.
+  - Đổi số thư mục giữ lại: sửa `keep_folders` ở activity `Exec_Cleanup` trong `PA SDE MASTER`.
+
+### Merge vào DWH: luôn theo file
+
+Mỗi lần kéo, job SIL (501–513) gọi proc với `@DeleteMissing = 1`: thêm dòng mới, sửa dòng đổi, xóa mềm (`IsDeleted = 1`) dòng không còn trong file. Dòng có lại trong file thì tự khôi phục. View `DWH.VW_PA_EXC_*` chỉ lấy `IsDeleted = 0`.
+
+Áp dụng toàn bảng cho cả 13 bảng: tháng hoặc ngày không còn trong file cũng bị xóa mềm.
+
+- STG 0 dòng: không merge, DWH giữ nguyên.
+- **File phải luôn chứa đủ mọi dữ liệu cần xem trên báo cáo, gồm cả các tháng cũ.** Đưa lên file chỉ có tháng mới thì các tháng cũ bị xóa mềm; đưa lại file đủ thì tự khôi phục ở lần kéo sau.
+
+### Khai mapping cột: `ADF.PA_JOB_COLUMN`
+
+Mỗi dòng ghép 1 cột nguồn với 1 cột STG. Script tạo bảng: [`table/adf/05_ADF_PA_Job_Column.sql`](../table/adf/05_ADF_PA_Job_Column.sql)
+
+| Cột | Job Excel (bắt buộc khai) | Job stored / script (không bắt buộc) |
+|---|---|---|
+| `JOB_ID` | Job SDE, vd 401 | Job SDE, vd 7 |
+| `EXCEL_COL` | Chữ cái cột trong sheet: `A`, `B`, ... `ZZ` | NULL |
+| `SRC_COLUMN` | Tiêu đề cột trong file | Tên cột câu lệnh trả về |
+| `STG_COLUMN` | Tên cột bảng STG | Tên cột bảng STG |
+
+- **Excel:** so tiêu đề bỏ qua khoảng trắng và xuống dòng. Thêm `*` ở cuối = chỉ cần bắt đầu bằng phần đó, vd `Tiêu chí 1*`. Cột không cần lấy thì không khai.
+- **Stored / script:** không khai thì ghép theo tên cột như cũ. Đã khai thì phải khai **đủ mọi cột cần lấy**, cột không khai sẽ không được nạp. Job chốt tháng trước (2NN) là job riêng, phải khai riêng.
+- Lấy thêm cột mới hoàn toàn: phải thêm cột vào bảng STG, DWH, proc merge và view trước.
+
+```sql
+-- Email chuyển từ cột C sang cột F
+UPDATE ADF.PA_JOB_COLUMN SET EXCEL_COL = N'F', UPDATED_AT = SYSDATETIME()
+WHERE  JOB_ID = 401 AND STG_COLUMN = N'Email';
+```
+
+### Khi lỗi
+
+- Khai thiếu hoặc sai: `ADF.PA_GET_RUN_JOBS` đánh FAILED, nêu cột nào thiếu / sai.
+- File lệch cột: `ADF.PA_CHECK_EXCEL_HEADER` đánh FAILED job SDE, nêu từng cột, vd `Cột C: cần "Email", đang là "Số điện thoại"`. Job SIL không chạy, DWH giữ nguyên.
+- File chỉ có dòng tiêu đề, hoặc dưới tiêu đề toàn dòng trống: không phải lỗi. Job SDE và SIL đều DONE, không merge, DWH giữ nguyên (`STG rỗng - bỏ qua merge`). Có từ 1 dòng dữ liệu trở lên mới merge.
+- Sheet trống hoàn toàn, không có cả tiêu đề: job SDE FAILED.
+- Chỉ kiểm tra tiêu đề và kiểu dữ liệu: tiêu đề đúng mà dữ liệu dán nhầm giữa 2 cột chữ (vd ID và Code) thì **không** phát hiện được.
+- Sửa xong, lần trigger sau tự chạy lại. Cần ngay thì chạy `PA MANUAL PIPELINE` với `job_id` = 401 (để trống `from`, `to`). Chưa sửa thì job lỗi lại ở mỗi lần trigger.

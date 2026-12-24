@@ -1,0 +1,2053 @@
+{
+  "name": "PA EXC PIPELINE",
+  "properties": {
+    "description": "Nạp 13 sheet Excel: Blob -> STG.PA_EXC_* -> ADF.MERGE_PA_EXC_* -> DWH.PA_EXC_*. job_no rỗng = chạy hết, vd 02 hoặc 02,05 = chỉ chạy các bảng đó.",
+    "activities": [
+      {
+        "name": "Start_Synapse",
+        "type": "ExecutePipeline",
+        "dependsOn": [],
+        "policy": {
+          "secureInput": false
+        },
+        "userProperties": [],
+        "typeProperties": {
+          "pipeline": {
+            "referenceName": "CR SYS RESUME SYNAPSE",
+            "type": "PipelineReference"
+          },
+          "waitOnCompletion": true
+        }
+      },
+      {
+        "name": "Filter_Jobs",
+        "type": "Filter",
+        "dependsOn": [
+          {
+            "activity": "Start_Synapse",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "userProperties": [],
+        "typeProperties": {
+          "items": {
+            "value": "@pipeline().parameters.jobs",
+            "type": "Expression"
+          },
+          "condition": {
+            "value": "@or(empty(pipeline().parameters.job_no), contains(split(replace(pipeline().parameters.job_no, ' ', ''), ','), item().no))",
+            "type": "Expression"
+          }
+        }
+      },
+      {
+        "name": "For_Each_Sheet",
+        "type": "ForEach",
+        "dependsOn": [
+          {
+            "activity": "Filter_Jobs",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "userProperties": [],
+        "typeProperties": {
+          "items": {
+            "value": "@activity('Filter_Jobs').output.value",
+            "type": "Expression"
+          },
+          "isSequential": true,
+          "activities": [
+            {
+              "name": "Copy_To_STG",
+              "type": "Copy",
+              "dependsOn": [],
+              "policy": {
+                "timeout": "0.01:00:00",
+                "retry": 1,
+                "retryIntervalInSeconds": 60,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "userProperties": [],
+              "typeProperties": {
+                "source": {
+                  "type": "ExcelSource",
+                  "storeSettings": {
+                    "type": "AzureBlobStorageReadSettings",
+                    "recursive": false
+                  }
+                },
+                "sink": {
+                  "type": "SqlServerSink",
+                  "preCopyScript": {
+                    "value": "@concat('TRUNCATE TABLE STG.', item().stg)",
+                    "type": "Expression"
+                  },
+                  "writeBehavior": "insert",
+                  "sqlWriterUseTableLock": false
+                },
+                "enableStaging": false,
+                "translator": {
+                  "value": "@item().translator",
+                  "type": "Expression"
+                }
+              },
+              "inputs": [
+                {
+                  "referenceName": "PA_EXC_EXCEL",
+                  "type": "DatasetReference",
+                  "parameters": {
+                    "Container": {
+                      "value": "@pipeline().parameters.container",
+                      "type": "Expression"
+                    },
+                    "Folder": {
+                      "value": "@if(equals(item().group, 'MASTER'), pipeline().parameters.master_folder, pipeline().parameters.raw_folder)",
+                      "type": "Expression"
+                    },
+                    "FileName": {
+                      "value": "@item().file",
+                      "type": "Expression"
+                    },
+                    "SheetName": {
+                      "value": "@item().sheet",
+                      "type": "Expression"
+                    },
+                    "Range": {
+                      "value": "@item().range",
+                      "type": "Expression"
+                    }
+                  }
+                }
+              ],
+              "outputs": [
+                {
+                  "referenceName": "Sql_Server_Dev",
+                  "type": "DatasetReference",
+                  "parameters": {
+                    "Schema_Name": "STG",
+                    "Table_Name": {
+                      "value": "@item().stg",
+                      "type": "Expression"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Run_Merge",
+              "type": "Script",
+              "dependsOn": [
+                {
+                  "activity": "Copy_To_STG",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.01:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 60,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "userProperties": [],
+              "linkedServiceName": {
+                "referenceName": "sbcdwddev",
+                "type": "LinkedServiceReference"
+              },
+              "typeProperties": {
+                "scripts": [
+                  {
+                    "type": "Query",
+                    "text": {
+                      "value": "@concat('EXEC ', item().proc, ' @PipelineRunId = N''', pipeline().RunId, ''', @DeleteMissing = ', if(pipeline().parameters.delete_missing, '1', '0'))",
+                      "type": "Expression"
+                    }
+                  }
+                ],
+                "scriptBlockExecutionTimeout": "01:00:00"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "parameters": {
+      "container": {
+        "type": "string",
+        "defaultValue": "pa-excel"
+      },
+      "master_folder": {
+        "type": "string",
+        "defaultValue": ""
+      },
+      "raw_folder": {
+        "type": "string",
+        "defaultValue": ""
+      },
+      "job_no": {
+        "type": "string",
+        "defaultValue": ""
+      },
+      "delete_missing": {
+        "type": "bool",
+        "defaultValue": false
+      },
+      "jobs": {
+        "type": "array",
+        "defaultValue": [
+          {
+            "no": "01",
+            "group": "MASTER",
+            "file": "Danh sách User xem báo cáo PA Dashboard.xlsx",
+            "sheet": "Sheet1",
+            "range": "A1",
+            "stg": "PA_EXC_DASHBOARD_USER_DS",
+            "proc": "ADF.MERGE_PA_EXC_DASHBOARD_USER",
+            "translator": {
+              "type": "TabularTranslator",
+              "mappings": [
+                {
+                  "source": {
+                    "ordinal": 1
+                  },
+                  "sink": {
+                    "name": "EmployeeCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 2
+                  },
+                  "sink": {
+                    "name": "EmployeeName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 3
+                  },
+                  "sink": {
+                    "name": "Email"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 4
+                  },
+                  "sink": {
+                    "name": "Role"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 5
+                  },
+                  "sink": {
+                    "name": "Status"
+                  }
+                }
+              ],
+              "typeConversion": true,
+              "typeConversionSettings": {
+                "dateTimeFormat": "yyyy-MM-dd HH:mm:ss",
+                "culture": "en-US"
+              }
+            }
+          },
+          {
+            "no": "02",
+            "group": "MASTER",
+            "file": "Mapping 2 cấp - QUẬN HUYỆN.xlsx",
+            "sheet": "2 Cap > 3 Cap",
+            "range": "A5",
+            "stg": "PA_EXC_WARD_MAPPING_DS",
+            "proc": "ADF.MERGE_PA_EXC_WARD_MAPPING",
+            "translator": {
+              "type": "TabularTranslator",
+              "mappings": [
+                {
+                  "source": {
+                    "ordinal": 1
+                  },
+                  "sink": {
+                    "name": "MappingKey"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 2
+                  },
+                  "sink": {
+                    "name": "SalesAreaName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 3
+                  },
+                  "sink": {
+                    "name": "ProvinceCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 4
+                  },
+                  "sink": {
+                    "name": "ProvinceName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 5
+                  },
+                  "sink": {
+                    "name": "WardCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 6
+                  },
+                  "sink": {
+                    "name": "WardName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 7
+                  },
+                  "sink": {
+                    "name": "OldProvinceCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 8
+                  },
+                  "sink": {
+                    "name": "OldProvinceName"
+                  }
+                }
+              ],
+              "typeConversion": true,
+              "typeConversionSettings": {
+                "dateTimeFormat": "yyyy-MM-dd HH:mm:ss",
+                "culture": "en-US"
+              }
+            }
+          },
+          {
+            "no": "03",
+            "group": "MASTER",
+            "file": "Mapping chi phí.xlsx",
+            "sheet": "Budget Code",
+            "range": "A1",
+            "stg": "PA_EXC_BRAVO_BUDGET_CODE_DS",
+            "proc": "ADF.MERGE_PA_EXC_BRAVO_BUDGET_CODE",
+            "translator": {
+              "type": "TabularTranslator",
+              "mappings": [
+                {
+                  "source": {
+                    "ordinal": 1
+                  },
+                  "sink": {
+                    "name": "BudgetCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 2
+                  },
+                  "sink": {
+                    "name": "BudgetName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 3
+                  },
+                  "sink": {
+                    "name": "CostCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 4
+                  },
+                  "sink": {
+                    "name": "StaffType"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 5
+                  },
+                  "sink": {
+                    "name": "CostGroup"
+                  }
+                }
+              ],
+              "typeConversion": true,
+              "typeConversionSettings": {
+                "dateTimeFormat": "yyyy-MM-dd HH:mm:ss",
+                "culture": "en-US"
+              }
+            }
+          },
+          {
+            "no": "04",
+            "group": "MASTER",
+            "file": "Product Mapping.xlsx",
+            "sheet": "Product",
+            "range": "A2",
+            "stg": "PA_EXC_PRODUCT_MAPPING_DS",
+            "proc": "ADF.MERGE_PA_EXC_PRODUCT_MAPPING",
+            "translator": {
+              "type": "TabularTranslator",
+              "mappings": [
+                {
+                  "source": {
+                    "ordinal": 1
+                  },
+                  "sink": {
+                    "name": "ProductGroup"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 2
+                  },
+                  "sink": {
+                    "name": "ProductCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 3
+                  },
+                  "sink": {
+                    "name": "ProductName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 4
+                  },
+                  "sink": {
+                    "name": "SalesName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 5
+                  },
+                  "sink": {
+                    "name": "StockUnit"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 6
+                  },
+                  "sink": {
+                    "name": "SalesUnit"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 7
+                  },
+                  "sink": {
+                    "name": "ReportUnit"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 8
+                  },
+                  "sink": {
+                    "name": "Status"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 9
+                  },
+                  "sink": {
+                    "name": "SKUCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 10
+                  },
+                  "sink": {
+                    "name": "SKUName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 11
+                  },
+                  "sink": {
+                    "name": "BrandCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 12
+                  },
+                  "sink": {
+                    "name": "BrandName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 13
+                  },
+                  "sink": {
+                    "name": "SKUShortName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 14
+                  },
+                  "sink": {
+                    "name": "SKUGroup"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 15
+                  },
+                  "sink": {
+                    "name": "SubBrand"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 16
+                  },
+                  "sink": {
+                    "name": "SalesFactor"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 17
+                  },
+                  "sink": {
+                    "name": "VolumePerSalesUnit"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 18
+                  },
+                  "sink": {
+                    "name": "ReportFactor"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 19
+                  },
+                  "sink": {
+                    "name": "LiterFactor"
+                  }
+                }
+              ],
+              "typeConversion": true,
+              "typeConversionSettings": {
+                "dateTimeFormat": "yyyy-MM-dd HH:mm:ss",
+                "culture": "en-US"
+              }
+            }
+          },
+          {
+            "no": "05",
+            "group": "MASTER",
+            "file": "Chỉ tiêu - Giải trình - Thêm giờ CICO.xlsx",
+            "sheet": "Chi tiêu Call Visit",
+            "range": "A1",
+            "stg": "PA_EXC_CALL_VISIT_TARGET_FS",
+            "proc": "ADF.MERGE_PA_EXC_CALL_VISIT_TARGET",
+            "translator": {
+              "type": "TabularTranslator",
+              "mappings": [
+                {
+                  "source": {
+                    "ordinal": 1
+                  },
+                  "sink": {
+                    "name": "MonthDate"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 2
+                  },
+                  "sink": {
+                    "name": "EmployeeCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 3
+                  },
+                  "sink": {
+                    "name": "EmployeeName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 4
+                  },
+                  "sink": {
+                    "name": "Position"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 5
+                  },
+                  "sink": {
+                    "name": "TargetCallPerDay"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 6
+                  },
+                  "sink": {
+                    "name": "TargetCallDaysPerMonth"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 7
+                  },
+                  "sink": {
+                    "name": "TargetHoursPerDay"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 8
+                  },
+                  "sink": {
+                    "name": "ExtraExcludedDays"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 9
+                  },
+                  "sink": {
+                    "name": "ExcludedDaysUnderHours"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 10
+                  },
+                  "sink": {
+                    "name": "ExcludedWorkDays"
+                  }
+                }
+              ],
+              "typeConversion": true,
+              "typeConversionSettings": {
+                "dateTimeFormat": "yyyy-MM-dd HH:mm:ss",
+                "culture": "en-US"
+              }
+            }
+          },
+          {
+            "no": "06",
+            "group": "MASTER",
+            "file": "Chỉ tiêu - Giải trình - Thêm giờ CICO.xlsx",
+            "sheet": "Giải trình loại trừ call",
+            "range": "A1",
+            "stg": "PA_EXC_CALL_EXCLUSION_FS",
+            "proc": "ADF.MERGE_PA_EXC_CALL_EXCLUSION",
+            "translator": {
+              "type": "TabularTranslator",
+              "mappings": [
+                {
+                  "source": {
+                    "ordinal": 1
+                  },
+                  "sink": {
+                    "name": "EmployeeCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 2
+                  },
+                  "sink": {
+                    "name": "EmployeeName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 3
+                  },
+                  "sink": {
+                    "name": "Position"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 4
+                  },
+                  "sink": {
+                    "name": "ExclusionType"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 5
+                  },
+                  "sink": {
+                    "name": "ExclusionReason"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 6
+                  },
+                  "sink": {
+                    "name": "Note"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 7
+                  },
+                  "sink": {
+                    "name": "ExplanationDate"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 8
+                  },
+                  "sink": {
+                    "name": "AttachmentImage"
+                  }
+                }
+              ],
+              "typeConversion": true,
+              "typeConversionSettings": {
+                "dateTimeFormat": "yyyy-MM-dd HH:mm:ss",
+                "culture": "en-US"
+              }
+            }
+          },
+          {
+            "no": "07",
+            "group": "MASTER",
+            "file": "Chỉ tiêu - Giải trình - Thêm giờ CICO.xlsx",
+            "sheet": "Cộng thêm giờ CICO",
+            "range": "A1",
+            "stg": "PA_EXC_CICO_EXTRA_HOUR_FS",
+            "proc": "ADF.MERGE_PA_EXC_CICO_EXTRA_HOUR",
+            "translator": {
+              "type": "TabularTranslator",
+              "mappings": [
+                {
+                  "source": {
+                    "ordinal": 1
+                  },
+                  "sink": {
+                    "name": "BranchCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 2
+                  },
+                  "sink": {
+                    "name": "BranchName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 3
+                  },
+                  "sink": {
+                    "name": "SalesRegion"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 4
+                  },
+                  "sink": {
+                    "name": "SalesArea"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 5
+                  },
+                  "sink": {
+                    "name": "ProvinceName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 6
+                  },
+                  "sink": {
+                    "name": "WardName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 7
+                  },
+                  "sink": {
+                    "name": "OutletCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 8
+                  },
+                  "sink": {
+                    "name": "OutletName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 9
+                  },
+                  "sink": {
+                    "name": "PACode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 10
+                  },
+                  "sink": {
+                    "name": "PAName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 11
+                  },
+                  "sink": {
+                    "name": "PAType"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 12
+                  },
+                  "sink": {
+                    "name": "PALCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 13
+                  },
+                  "sink": {
+                    "name": "PALName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 14
+                  },
+                  "sink": {
+                    "name": "PASCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 15
+                  },
+                  "sink": {
+                    "name": "PASName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 16
+                  },
+                  "sink": {
+                    "name": "WorkingDay"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 17
+                  },
+                  "sink": {
+                    "name": "WorkingShiftCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 18
+                  },
+                  "sink": {
+                    "name": "StartTime"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 19
+                  },
+                  "sink": {
+                    "name": "EndTime"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 20
+                  },
+                  "sink": {
+                    "name": "PAAbsent"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 21
+                  },
+                  "sink": {
+                    "name": "OutletOperation"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 22
+                  },
+                  "sink": {
+                    "name": "CheckinTime"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 23
+                  },
+                  "sink": {
+                    "name": "CheckoutTime"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 24
+                  },
+                  "sink": {
+                    "name": "TotalWorkingHour"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 25
+                  },
+                  "sink": {
+                    "name": "CheckinLatitude"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 26
+                  },
+                  "sink": {
+                    "name": "CheckinLongitude"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 27
+                  },
+                  "sink": {
+                    "name": "CheckoutLatitude"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 28
+                  },
+                  "sink": {
+                    "name": "CheckoutLongitude"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 29
+                  },
+                  "sink": {
+                    "name": "CheckinNote"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 30
+                  },
+                  "sink": {
+                    "name": "CheckoutNote"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 31
+                  },
+                  "sink": {
+                    "name": "IsEvent"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 32
+                  },
+                  "sink": {
+                    "name": "EventCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 33
+                  },
+                  "sink": {
+                    "name": "EventType"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 34
+                  },
+                  "sink": {
+                    "name": "CombinedNote"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 35
+                  },
+                  "sink": {
+                    "name": "ExtraHour"
+                  }
+                }
+              ],
+              "typeConversion": true,
+              "typeConversionSettings": {
+                "dateTimeFormat": "yyyy-MM-dd HH:mm:ss",
+                "culture": "en-US"
+              }
+            }
+          },
+          {
+            "no": "08",
+            "group": "MASTER",
+            "file": "Target FC - Productivity.xlsx",
+            "sheet": "Target Field Check",
+            "range": "A1",
+            "stg": "PA_EXC_FIELD_CHECK_TARGET_FS",
+            "proc": "ADF.MERGE_PA_EXC_FIELD_CHECK_TARGET",
+            "translator": {
+              "type": "TabularTranslator",
+              "mappings": [
+                {
+                  "source": {
+                    "ordinal": 1
+                  },
+                  "sink": {
+                    "name": "MonthDate"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 2
+                  },
+                  "sink": {
+                    "name": "AreaName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 3
+                  },
+                  "sink": {
+                    "name": "PASCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 4
+                  },
+                  "sink": {
+                    "name": "PASName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 5
+                  },
+                  "sink": {
+                    "name": "PASFieldCheckTarget"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 6
+                  },
+                  "sink": {
+                    "name": "PASCoachingTarget"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 7
+                  },
+                  "sink": {
+                    "name": "PASNote"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 8
+                  },
+                  "sink": {
+                    "name": "PALCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 9
+                  },
+                  "sink": {
+                    "name": "PALName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 10
+                  },
+                  "sink": {
+                    "name": "PALFieldCheckTarget"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 11
+                  },
+                  "sink": {
+                    "name": "PALCoachingTarget"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 12
+                  },
+                  "sink": {
+                    "name": "PALNote"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 13
+                  },
+                  "sink": {
+                    "name": "PALStatus"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 14
+                  },
+                  "sink": {
+                    "name": "PALProvince"
+                  }
+                }
+              ],
+              "typeConversion": true,
+              "typeConversionSettings": {
+                "dateTimeFormat": "yyyy-MM-dd HH:mm:ss",
+                "culture": "en-US"
+              }
+            }
+          },
+          {
+            "no": "09",
+            "group": "MASTER",
+            "file": "Target FC - Productivity.xlsx",
+            "sheet": "Target Productivity (TC)",
+            "range": "A1",
+            "stg": "PA_EXC_PRODUCTIVITY_TARGET_TC_FS",
+            "proc": "ADF.MERGE_PA_EXC_PRODUCTIVITY_TARGET_TC",
+            "translator": {
+              "type": "TabularTranslator",
+              "mappings": [
+                {
+                  "source": {
+                    "ordinal": 1
+                  },
+                  "sink": {
+                    "name": "TargetYear"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 2
+                  },
+                  "sink": {
+                    "name": "TargetMonth"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 3
+                  },
+                  "sink": {
+                    "name": "TCCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 4
+                  },
+                  "sink": {
+                    "name": "Target"
+                  }
+                }
+              ],
+              "typeConversion": true,
+              "typeConversionSettings": {
+                "dateTimeFormat": "yyyy-MM-dd HH:mm:ss",
+                "culture": "en-US"
+              }
+            }
+          },
+          {
+            "no": "10",
+            "group": "MASTER",
+            "file": "Target FC - Productivity.xlsx",
+            "sheet": "Target Productivity (PAS)",
+            "range": "A1",
+            "stg": "PA_EXC_PRODUCTIVITY_TARGET_PAS_FS",
+            "proc": "ADF.MERGE_PA_EXC_PRODUCTIVITY_TARGET_PAS",
+            "translator": {
+              "type": "TabularTranslator",
+              "mappings": [
+                {
+                  "source": {
+                    "ordinal": 1
+                  },
+                  "sink": {
+                    "name": "TargetYear"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 2
+                  },
+                  "sink": {
+                    "name": "TargetMonth"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 3
+                  },
+                  "sink": {
+                    "name": "TCCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 4
+                  },
+                  "sink": {
+                    "name": "PASCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 5
+                  },
+                  "sink": {
+                    "name": "PASName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 6
+                  },
+                  "sink": {
+                    "name": "Target"
+                  }
+                }
+              ],
+              "typeConversion": true,
+              "typeConversionSettings": {
+                "dateTimeFormat": "yyyy-MM-dd HH:mm:ss",
+                "culture": "en-US"
+              }
+            }
+          },
+          {
+            "no": "11",
+            "group": "RAW",
+            "file": "Tồn kho PA App - SFA.xlsx",
+            "sheet": "Tồn kho SFA-PA App",
+            "range": "A3",
+            "stg": "PA_EXC_SFA_INVENTORY_UPDATE_MONTHLY_FS",
+            "proc": "ADF.MERGE_PA_EXC_SFA_INVENTORY_UPDATE_MONTHLY",
+            "translator": {
+              "type": "TabularTranslator",
+              "mappings": [
+                {
+                  "source": {
+                    "ordinal": 1
+                  },
+                  "sink": {
+                    "name": "ReportYear"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 2
+                  },
+                  "sink": {
+                    "name": "ReportMonth"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 3
+                  },
+                  "sink": {
+                    "name": "SalesAreaName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 4
+                  },
+                  "sink": {
+                    "name": "ProvinceName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 5
+                  },
+                  "sink": {
+                    "name": "OutletCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 6
+                  },
+                  "sink": {
+                    "name": "RefOutletCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 7
+                  },
+                  "sink": {
+                    "name": "OutletName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 8
+                  },
+                  "sink": {
+                    "name": "PASCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 9
+                  },
+                  "sink": {
+                    "name": "PASName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 10
+                  },
+                  "sink": {
+                    "name": "PALCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 11
+                  },
+                  "sink": {
+                    "name": "PALName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 12
+                  },
+                  "sink": {
+                    "name": "SBCStock"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 13
+                  },
+                  "sink": {
+                    "name": "CompetitorStock"
+                  }
+                }
+              ],
+              "typeConversion": true,
+              "typeConversionSettings": {
+                "dateTimeFormat": "yyyy-MM-dd HH:mm:ss",
+                "culture": "en-US"
+              }
+            }
+          },
+          {
+            "no": "12",
+            "group": "RAW",
+            "file": "Tracking Call (T1-T10-2026).xlsx",
+            "sheet": "Tracking Call PAL",
+            "range": "A2",
+            "stg": "PA_EXC_TRACKING_CALL_PAL_FS",
+            "proc": "ADF.MERGE_PA_EXC_TRACKING_CALL_PAL",
+            "translator": {
+              "type": "TabularTranslator",
+              "mappings": [
+                {
+                  "source": {
+                    "ordinal": 1
+                  },
+                  "sink": {
+                    "name": "ReportYear"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 2
+                  },
+                  "sink": {
+                    "name": "ReportMonth"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 3
+                  },
+                  "sink": {
+                    "name": "SalesAreaName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 4
+                  },
+                  "sink": {
+                    "name": "PASCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 5
+                  },
+                  "sink": {
+                    "name": "PASName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 6
+                  },
+                  "sink": {
+                    "name": "PALCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 7
+                  },
+                  "sink": {
+                    "name": "PALName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 8
+                  },
+                  "sink": {
+                    "name": "Status"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 9
+                  },
+                  "sink": {
+                    "name": "RequiredVisitRate"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 10
+                  },
+                  "sink": {
+                    "name": "TargetCall"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 11
+                  },
+                  "sink": {
+                    "name": "ActualCall"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 12
+                  },
+                  "sink": {
+                    "name": "CallAchievementRate"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 13
+                  },
+                  "sink": {
+                    "name": "AvgCallPerDay"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 14
+                  },
+                  "sink": {
+                    "name": "LowCallDays"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 15
+                  },
+                  "sink": {
+                    "name": "LowCallDaysRate"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 16
+                  },
+                  "sink": {
+                    "name": "TotalMarketHours"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 17
+                  },
+                  "sink": {
+                    "name": "CallDays"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 18
+                  },
+                  "sink": {
+                    "name": "AvgHoursPerDay"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 19
+                  },
+                  "sink": {
+                    "name": "LowHourDays"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 20
+                  },
+                  "sink": {
+                    "name": "LowHourDaysRate"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 21
+                  },
+                  "sink": {
+                    "name": "TotalInstoreHours"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 22
+                  },
+                  "sink": {
+                    "name": "ShortCallCount"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 23
+                  },
+                  "sink": {
+                    "name": "ShortCallRate"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 24
+                  },
+                  "sink": {
+                    "name": "AvgInstoreMinutesPerCall"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 25
+                  },
+                  "sink": {
+                    "name": "TravelHours"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 26
+                  },
+                  "sink": {
+                    "name": "AvgMinutesPerCall"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 27
+                  },
+                  "sink": {
+                    "name": "VisitedRate"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 28
+                  },
+                  "sink": {
+                    "name": "ManagedCount"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 29
+                  },
+                  "sink": {
+                    "name": "VisitedCount"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 30
+                  },
+                  "sink": {
+                    "name": "Criteria1Passed"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 31
+                  },
+                  "sink": {
+                    "name": "Criteria2Passed"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 32
+                  },
+                  "sink": {
+                    "name": "Criteria3Passed"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 33
+                  },
+                  "sink": {
+                    "name": "Criteria4Passed"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 34
+                  },
+                  "sink": {
+                    "name": "Criteria5Passed"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 35
+                  },
+                  "sink": {
+                    "name": "Criteria6Passed"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 36
+                  },
+                  "sink": {
+                    "name": "MonthlyResultRate"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 37
+                  },
+                  "sink": {
+                    "name": "TotalCriteria"
+                  }
+                }
+              ],
+              "typeConversion": true,
+              "typeConversionSettings": {
+                "dateTimeFormat": "yyyy-MM-dd HH:mm:ss",
+                "culture": "en-US"
+              }
+            }
+          },
+          {
+            "no": "13",
+            "group": "RAW",
+            "file": "Tracking Call (T1-T10-2026).xlsx",
+            "sheet": "Tracking Call PAS",
+            "range": "A2",
+            "stg": "PA_EXC_TRACKING_CALL_PAS_FS",
+            "proc": "ADF.MERGE_PA_EXC_TRACKING_CALL_PAS",
+            "translator": {
+              "type": "TabularTranslator",
+              "mappings": [
+                {
+                  "source": {
+                    "ordinal": 1
+                  },
+                  "sink": {
+                    "name": "ReportYear"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 2
+                  },
+                  "sink": {
+                    "name": "ReportMonth"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 3
+                  },
+                  "sink": {
+                    "name": "SalesAreaName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 4
+                  },
+                  "sink": {
+                    "name": "PASCode"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 5
+                  },
+                  "sink": {
+                    "name": "PASName"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 8
+                  },
+                  "sink": {
+                    "name": "Status"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 9
+                  },
+                  "sink": {
+                    "name": "RequiredVisitRate"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 10
+                  },
+                  "sink": {
+                    "name": "TargetCall"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 11
+                  },
+                  "sink": {
+                    "name": "ActualCall"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 12
+                  },
+                  "sink": {
+                    "name": "CallAchievementRate"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 13
+                  },
+                  "sink": {
+                    "name": "AvgCallPerDay"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 14
+                  },
+                  "sink": {
+                    "name": "LowCallDays"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 15
+                  },
+                  "sink": {
+                    "name": "LowCallDaysRate"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 16
+                  },
+                  "sink": {
+                    "name": "TotalMarketHours"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 17
+                  },
+                  "sink": {
+                    "name": "CallDays"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 18
+                  },
+                  "sink": {
+                    "name": "AvgHoursPerDay"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 19
+                  },
+                  "sink": {
+                    "name": "LowHourDays"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 20
+                  },
+                  "sink": {
+                    "name": "LowHourDaysRate"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 21
+                  },
+                  "sink": {
+                    "name": "TotalInstoreHours"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 22
+                  },
+                  "sink": {
+                    "name": "AvgInstoreMinutesPerCall"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 23
+                  },
+                  "sink": {
+                    "name": "ShortCallCount"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 24
+                  },
+                  "sink": {
+                    "name": "ShortCallRate"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 25
+                  },
+                  "sink": {
+                    "name": "TravelHours"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 26
+                  },
+                  "sink": {
+                    "name": "AvgMinutesPerCall"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 27
+                  },
+                  "sink": {
+                    "name": "VisitedRate"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 28
+                  },
+                  "sink": {
+                    "name": "ManagedCount"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 29
+                  },
+                  "sink": {
+                    "name": "VisitedCount"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 30
+                  },
+                  "sink": {
+                    "name": "Criteria1Passed"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 31
+                  },
+                  "sink": {
+                    "name": "Criteria2Passed"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 32
+                  },
+                  "sink": {
+                    "name": "Criteria3Passed"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 33
+                  },
+                  "sink": {
+                    "name": "Criteria4Passed"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 34
+                  },
+                  "sink": {
+                    "name": "Criteria5Passed"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 35
+                  },
+                  "sink": {
+                    "name": "Criteria6Passed"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 36
+                  },
+                  "sink": {
+                    "name": "MonthlyResultRate"
+                  }
+                },
+                {
+                  "source": {
+                    "ordinal": 37
+                  },
+                  "sink": {
+                    "name": "TotalCriteria"
+                  }
+                }
+              ],
+              "typeConversion": true,
+              "typeConversionSettings": {
+                "dateTimeFormat": "yyyy-MM-dd HH:mm:ss",
+                "culture": "en-US"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "concurrency": 1,
+    "annotations": [],
+    "folder": {
+      "name": "PA Excel"
+    }
+  }
+}

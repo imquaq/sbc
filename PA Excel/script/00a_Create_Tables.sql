@@ -259,7 +259,7 @@ CREATE TABLE STG.PA_EXC_CALL_VISIT_TARGET_FS
     TargetHoursPerDay       NVARCHAR(100)   NULL,      -- [Chi tiêu số giờ/ngày (Có bằng số Call luôn)]
     ExtraExcludedDays       NVARCHAR(100)   NULL,      -- [Loại trừ thêm ngày(tuyến huyện)]
     ExcludedDaysUnderHours  NVARCHAR(100)   NULL,      -- [LOẠI TRỪ < 5h / 4h (Số ngày)]
-    ExcludedWorkDays        NVARCHAR(100)   NULL       -- [Loại trừ ngày công (Ghi chú)] (loại trừ nguyên ngày công: PAL không CI/CO điểm bán nào)
+    ExcludedWorkDays        NVARCHAR(500)   NULL       -- [Loại trừ ngày công (Ghi chú)] (loại trừ nguyên ngày công: PAL không CI/CO điểm bán nào)
 )
 WITH ( DISTRIBUTION = ROUND_ROBIN, HEAP );
 GO
