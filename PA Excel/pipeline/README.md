@@ -1,6 +1,6 @@
 # Pipeline PA Excel
 
-> **Từ 2026-12-24, 13 sheet Excel nạp qua `PA MASTER PIPELINE`** (job 401–413 trong `ADF.PA_JOB`, mapping cột trong `ADF.PA_JOB_COLUMN`). Cách cấu hình: `PA App/sabeco/rules/ADF_PA_JOB.md` mục 8.
+> **Từ 2026-12-24, 14 sheet Excel nạp qua `PA MASTER PIPELINE`** (job 14–27 trong `ADF.PA_JOB`, mapping cột trong `ADF.PA_JOB_COLUMN`). Cách cấu hình: `PA App/sabeco/rules/ADF_PA_JOB.md` mục 8.
 > **Không dùng `PA EXC PIPELINE` nữa:** proc merge bản mới báo lỗi 50001 khi STG còn dòng tiêu đề, nên pipeline này sẽ lỗi; nếu đã tạo trên ADF thì gỡ trigger. Dataset `PA_EXC_EXCEL` vẫn dùng. Phần dưới chỉ để tham khảo.
 
 Blob (Excel) → `STG.PA_EXC_*` → `ADF.MERGE_PA_EXC_*` → `DWH.PA_EXC_*` → `DWH.VW_PA_EXC_*`
@@ -8,9 +8,9 @@ Blob (Excel) → `STG.PA_EXC_*` → `ADF.MERGE_PA_EXC_*` → `DWH.PA_EXC_*` → 
 ## Cài đặt
 
 1. **Synapse**, theo thứ tự:
-   - `script/update/20261223_CallVisitTarget_Widen_STG.sql` (chỉ khi bảng đã tạo trước ngày 2026-12-23);
-   - `script/00b_Create_Procs.sql` (13 proc merge).
-   - Không chạy lại `script/00a_Create_Tables.sql`: file này xóa bảng và mất dữ liệu.
+   - `script/00a_Create_Tables.sql` (xóa và tạo lại 14 cặp bảng, mất dữ liệu cũ; nạp lại được từ file);
+   - `script/00b_Create_Procs.sql` (14 proc merge).
+   - `script/00c_Create_Views.sql` (14 view), rồi `PA App/sabeco/script/03_ADF_PA_Job_Excel_Seed.sql` (28 job).
 2. **Dataset** `dataset/pa_exc_excel.json`: tạo dataset Excel tên `PA_EXC_EXCEL`, dán JSON.
    - Dùng linked service có sẵn `SBC_Blob_Storage` (Azure Blob Storage).
    - Nếu sau này đổi sang linked service ADLS Gen2: trong dataset đổi `AzureBlobStorageLocation` → `AzureBlobFSLocation`, `container` → `fileSystem` (chỉ tên thuộc tính trong `location`); trong pipeline đổi `AzureBlobStorageReadSettings` → `AzureBlobFSReadSettings`.

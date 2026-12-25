@@ -1,7 +1,7 @@
 /* =====================================================================
    ADF.PA_CHECK_EXCEL_HEADER : so dòng tiêu đề của file Excel (đã copy vào STG) với ADF.PA_JOB_COLUMN, rồi xóa dòng tiêu đề khỏi STG
    Gọi            : PA SDE EXCEL JOB, ngay sau bước Copy (retry = 0: chạy lần 2 thì STG không còn dòng tiêu đề).
-   Tham số        : @JobId = JOB_ID của job SDE Excel (401, 402, ...).
+   Tham số        : @JobId = JOB_ID của job SDE Excel (14, 15, ...).
    So tiêu đề     : bỏ khoảng trắng, xuống dòng, không phân biệt hoa thường (theo collation của database).
                     SRC_COLUMN kết thúc bằng dấu * -> chỉ cần tiêu đề bắt đầu bằng phần đứng trước dấu *.
    Kết quả        : khớp đủ cột -> xóa dòng tiêu đề và các dòng trống khỏi STG, còn lại dữ liệu để proc merge xử lý;
