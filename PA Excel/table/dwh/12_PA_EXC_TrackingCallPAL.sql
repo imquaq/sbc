@@ -20,43 +20,43 @@ IF OBJECT_ID(N'STG.PA_EXC_TRACKING_CALL_PAL_FS') IS NOT NULL
 GO
 CREATE TABLE STG.PA_EXC_TRACKING_CALL_PAL_FS
 (
-    ReportYear                NVARCHAR(100)   NULL,      -- [Năm]
-    ReportMonth               NVARCHAR(100)   NULL,      -- [Tháng] (lưu dạng chữ, vd "01")
-    SalesAreaName             NVARCHAR(100)   NULL,      -- [Sales Area]
-    PASCode                   NVARCHAR(50)    NULL,      -- [PAS Code]
-    PASName                   NVARCHAR(200)   NULL,      -- [PAS Name]
-    PALCode                   NVARCHAR(50)    NULL,      -- [PAL Code]
-    PALName                   NVARCHAR(200)   NULL,      -- [PAL Name]
-    Status                    NVARCHAR(100)   NULL,      -- [Trạng thái hoạt động]
-    RequiredVisitRate         NVARCHAR(100)   NULL,      -- [% PA phải được viếng thăm bởi PAL] (tỷ lệ 0-1)
-    TargetCall                NVARCHAR(100)   NULL,      -- [Chỉ tiêu số Call/tháng]
-    ActualCall                NVARCHAR(100)   NULL,      -- [Thực tế số Call/tháng]
-    CallAchievementRate       NVARCHAR(100)   NULL,      -- [TIÊU CHÍ 4: % Thực đạt] (tỷ lệ, 1 = 100%)
-    AvgCallPerDay             NVARCHAR(100)   NULL,      -- [TIÊU CHÍ 2: Trung bình số Call/ngày]
-    LowCallDays               NVARCHAR(100)   NULL,      -- [Số ngày có <= 5 call/ngày KHÔNG tính thứ Hai]
-    LowCallDaysRate           NVARCHAR(100)   NULL,      -- [% Số ngày có <=5 call/ngày KHÔNG tính thứ Hai]
-    TotalMarketHours          NVARCHAR(100)   NULL,      -- [Tổng giờ đi thị trường /tháng KHÔNG tính thứ Hai]
-    CallDays                  NVARCHAR(100)   NULL,      -- [TIÊU CHÍ 5: Số ngày có call trong tháng (KHÔNG tính thứ Hai T8)]
-    AvgHoursPerDay            NVARCHAR(100)   NULL,      -- [TIÊU CHÍ 1: Trung bình số giờ/ngày]
-    LowHourDays               NVARCHAR(100)   NULL,      -- [Số ngày có trung bình giờ/ngày <5h/ngày KHÔNG tính thứ Hai]
-    LowHourDaysRate           NVARCHAR(100)   NULL,      -- [% Số ngày có trung bình giờ/ngày <5h/ngày KHÔNG tính thứ Hai]
-    TotalInstoreHours         NVARCHAR(100)   NULL,      -- [Tổng giờ tại quán trong tháng Time INSTORE]
-    ShortCallCount            NVARCHAR(100)   NULL,      -- [Số call có thời gian tại quán < 20 phút KHÔNG tính thứ Hai]
-    ShortCallRate             NVARCHAR(100)   NULL,      -- [% Số call có tgian tại quán < 20 phút KHÔNG tính thứ Hai]
-    AvgInstoreMinutesPerCall  NVARCHAR(100)   NULL,      -- [TIÊU CHÍ 3: Trung bình phút/call tại quán (Tổng giờ tại quán/Tổng call)]
-    TravelHours               NVARCHAR(100)   NULL,      -- [Thời gian di chuyển Time TRAVEL]
-    AvgMinutesPerCall         NVARCHAR(100)   NULL,      -- [Trung bình số phút/call Average # minute/call]
-    VisitedRate               NVARCHAR(100)   NULL,      -- [TIÊU CHÍ 6: % PA được viếng thăm bởi PAL] (tỷ lệ 0-1)
-    ManagedCount              NVARCHAR(100)   NULL,      -- [PA do PAL quản lý]
-    VisitedCount              NVARCHAR(100)   NULL,      -- [PA được viếng thăm]
-    Criteria1Passed           NVARCHAR(100)   NULL,      -- [Tiêu chí 1] (1: Đạt, 0: Không đạt)
-    Criteria2Passed           NVARCHAR(100)   NULL,      -- [Tiêu chí 2]
-    Criteria3Passed           NVARCHAR(100)   NULL,      -- [Tiêu chí 3]
-    Criteria4Passed           NVARCHAR(100)   NULL,      -- [Tiêu chí 4]
-    Criteria5Passed           NVARCHAR(100)   NULL,      -- [Tiêu chí 5]
-    Criteria6Passed           NVARCHAR(100)   NULL,      -- [Tiêu chí 6]
-    MonthlyResultRate         NVARCHAR(100)   NULL,      -- [KẾT QUẢ ĐÁNH GIÁ THÁNG (%) tiêu chí đạt /6 tiêu chí] (tỷ lệ 0-1)
-    TotalCriteria             NVARCHAR(100)   NULL       -- [Tổng số tiêu chí] (5 hoặc 6)
+    ReportYear                NVARCHAR(4000)  NULL,      -- [Năm]
+    ReportMonth               NVARCHAR(4000)  NULL,      -- [Tháng] (lưu dạng chữ, vd "01")
+    SalesAreaName             NVARCHAR(4000)  NULL,      -- [Sales Area]
+    PASCode                   NVARCHAR(4000)  NULL,      -- [PAS Code]
+    PASName                   NVARCHAR(4000)  NULL,      -- [PAS Name]
+    PALCode                   NVARCHAR(4000)  NULL,      -- [PAL Code]
+    PALName                   NVARCHAR(4000)  NULL,      -- [PAL Name]
+    Status                    NVARCHAR(4000)  NULL,      -- [Trạng thái hoạt động]
+    RequiredVisitRate         NVARCHAR(4000)  NULL,      -- [% PA phải được viếng thăm bởi PAL] (tỷ lệ 0-1)
+    TargetCall                NVARCHAR(4000)  NULL,      -- [Chỉ tiêu số Call/tháng]
+    ActualCall                NVARCHAR(4000)  NULL,      -- [Thực tế số Call/tháng]
+    CallAchievementRate       NVARCHAR(4000)  NULL,      -- [TIÊU CHÍ 4: % Thực đạt] (tỷ lệ, 1 = 100%)
+    AvgCallPerDay             NVARCHAR(4000)  NULL,      -- [TIÊU CHÍ 2: Trung bình số Call/ngày]
+    LowCallDays               NVARCHAR(4000)  NULL,      -- [Số ngày có <= 5 call/ngày KHÔNG tính thứ Hai]
+    LowCallDaysRate           NVARCHAR(4000)  NULL,      -- [% Số ngày có <=5 call/ngày KHÔNG tính thứ Hai]
+    TotalMarketHours          NVARCHAR(4000)  NULL,      -- [Tổng giờ đi thị trường /tháng KHÔNG tính thứ Hai]
+    CallDays                  NVARCHAR(4000)  NULL,      -- [TIÊU CHÍ 5: Số ngày có call trong tháng (KHÔNG tính thứ Hai T8)]
+    AvgHoursPerDay            NVARCHAR(4000)  NULL,      -- [TIÊU CHÍ 1: Trung bình số giờ/ngày]
+    LowHourDays               NVARCHAR(4000)  NULL,      -- [Số ngày có trung bình giờ/ngày <5h/ngày KHÔNG tính thứ Hai]
+    LowHourDaysRate           NVARCHAR(4000)  NULL,      -- [% Số ngày có trung bình giờ/ngày <5h/ngày KHÔNG tính thứ Hai]
+    TotalInstoreHours         NVARCHAR(4000)  NULL,      -- [Tổng giờ tại quán trong tháng Time INSTORE]
+    ShortCallCount            NVARCHAR(4000)  NULL,      -- [Số call có thời gian tại quán < 20 phút KHÔNG tính thứ Hai]
+    ShortCallRate             NVARCHAR(4000)  NULL,      -- [% Số call có tgian tại quán < 20 phút KHÔNG tính thứ Hai]
+    AvgInstoreMinutesPerCall  NVARCHAR(4000)  NULL,      -- [TIÊU CHÍ 3: Trung bình phút/call tại quán (Tổng giờ tại quán/Tổng call)]
+    TravelHours               NVARCHAR(4000)  NULL,      -- [Thời gian di chuyển Time TRAVEL]
+    AvgMinutesPerCall         NVARCHAR(4000)  NULL,      -- [Trung bình số phút/call Average # minute/call]
+    VisitedRate               NVARCHAR(4000)  NULL,      -- [TIÊU CHÍ 6: % PA được viếng thăm bởi PAL] (tỷ lệ 0-1)
+    ManagedCount              NVARCHAR(4000)  NULL,      -- [PA do PAL quản lý]
+    VisitedCount              NVARCHAR(4000)  NULL,      -- [PA được viếng thăm]
+    Criteria1Passed           NVARCHAR(4000)  NULL,      -- [Tiêu chí 1] (1: Đạt, 0: Không đạt)
+    Criteria2Passed           NVARCHAR(4000)  NULL,      -- [Tiêu chí 2]
+    Criteria3Passed           NVARCHAR(4000)  NULL,      -- [Tiêu chí 3]
+    Criteria4Passed           NVARCHAR(4000)  NULL,      -- [Tiêu chí 4]
+    Criteria5Passed           NVARCHAR(4000)  NULL,      -- [Tiêu chí 5]
+    Criteria6Passed           NVARCHAR(4000)  NULL,      -- [Tiêu chí 6]
+    MonthlyResultRate         NVARCHAR(4000)  NULL,      -- [KẾT QUẢ ĐÁNH GIÁ THÁNG (%) tiêu chí đạt /6 tiêu chí] (tỷ lệ 0-1)
+    TotalCriteria             NVARCHAR(4000)  NULL       -- [Tổng số tiêu chí] (5 hoặc 6)
 )
 WITH ( DISTRIBUTION = ROUND_ROBIN, HEAP );
 GO

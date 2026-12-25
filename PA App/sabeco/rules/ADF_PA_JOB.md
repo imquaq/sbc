@@ -28,7 +28,7 @@ Bảng DWH và view dùng hậu tố `_<X>` (`DWH.PA_<NAME>_<X>`, `DWH.VW_PA_<NA
 |---|---|---|
 | `JOB_ID` | `NN` (vd 11) | `100 + NN` (vd 111) |
 | `JOB_ID` job chốt tháng trước | `200 + NN` (vd 211) | `300 + NN` (vd 311) |
-| `JOB_ID` job Excel | `400 + NN` (401–413) | `500 + NN` (501–513) |
+| `JOB_ID` job Excel | `13 + NN` (14–27), `NN` = số bảng Excel 1–14; bảng PA App thêm mới lấy số từ 28 | `113 + NN` (114–127) |
 | `JOB_NAME` | `SDE_PA_<Name>` | `SIL_PA_<Name>` |
 | `STAGE_GROUP` | `SDE` | `SIL` |
 | `JOB_TYPE` | `MASTERDATA`, `DAY` hoặc `MONTH` (xem mục 4) | Giống job SDE đi cặp |
@@ -138,7 +138,7 @@ Giá trị script nạp job đã đặt:
 | Job | `RUN_DAYS_OF_MONTH` | `MAX_RUNS_PER_DAY` | Chạy |
 |---|---|---|---|
 | Job thường, mọi loại (01–13) | NULL | NULL | Mỗi lần trigger |
-| Excel (401–413) | NULL | NULL | Mỗi lần trigger |
+| Excel (14–27) | NULL | NULL | Mỗi lần trigger |
 | Chốt tháng trước (209, 211, 212) | 5 | 1 | 1 lần vào ngày 5 hằng tháng |
 
 `RUN_DAYS_OF_MONTH`: các ngày cách nhau dấu phẩy, `L` = ngày cuối tháng, vd `'1,15,L'`. Khoảng trắng được bỏ qua.
@@ -184,7 +184,7 @@ SELECT TOP 20 * FROM ADF.PA_RUN_REQUEST WHERE JOB_ID IN (11, 111) ORDER BY REQUE
 
 ## 8. Job nguồn Excel
 
-File Excel trên Blob đi chung luồng với PA App: `PA MASTER PIPELINE` → `PA SDE MASTER` → `PA SDE EXCEL JOB` (Blob → STG) → `PA SIL JOB` (merge vào `DWH.PA_EXC_*`). Nạp sẵn 13 cặp job 401–413 / 501–513 bằng `script/03_ADF_PA_Job_Excel_Seed.sql`: `MASTERDATA`, `MAX_RUNS_PER_DAY` = NULL (chạy mỗi lần trigger, đọc lại file gốc mới nhất).
+File Excel trên Blob đi chung luồng với PA App: `PA MASTER PIPELINE` → `PA SDE MASTER` → `PA SDE EXCEL JOB` (Blob → STG) → `PA SIL JOB` (merge vào `DWH.PA_EXC_*`). Nạp sẵn 14 cặp job 14–27 / 114–127 bằng `script/03_ADF_PA_Job_Excel_Seed.sql`: `MASTERDATA`, `MAX_RUNS_PER_DAY` = NULL (chạy mỗi lần trigger, đọc lại file gốc mới nhất).
 
 ### Khai file: `ADF.PA_JOB` (chỉ job SDE)
 
@@ -199,7 +199,7 @@ File Excel trên Blob đi chung luồng với PA App: `PA MASTER PIPELINE` → `
 ```sql
 UPDATE ADF.PA_JOB
 SET    SRC_FILE = N'Tracking Call (T1-T12-2026).xlsx', UPDATED_AT = SYSDATETIME()
-WHERE  JOB_ID IN (412, 413);
+WHERE  JOB_ID IN (25, 26);
 ```
 
 ### Thư mục ngày `yyyyMMdd`
@@ -218,9 +218,9 @@ Mỗi lần chạy có job Excel, `PA SDE MASTER` xóa thư mục `SRC_PATH/yyyy
 
 ### Merge vào DWH: luôn theo file
 
-Mỗi lần kéo, job SIL (501–513) gọi proc với `@DeleteMissing = 1`: thêm dòng mới, sửa dòng đổi, xóa mềm (`IsDeleted = 1`) dòng không còn trong file. Dòng có lại trong file thì tự khôi phục. View `DWH.VW_PA_EXC_*` chỉ lấy `IsDeleted = 0`.
+Mỗi lần kéo, job SIL (114–127) gọi proc với `@DeleteMissing = 1`: thêm dòng mới, sửa dòng đổi, xóa mềm (`IsDeleted = 1`) dòng không còn trong file. Dòng có lại trong file thì tự khôi phục. View `DWH.VW_PA_EXC_*` chỉ lấy `IsDeleted = 0`.
 
-Áp dụng toàn bảng cho cả 13 bảng: tháng hoặc ngày không còn trong file cũng bị xóa mềm.
+Áp dụng toàn bảng cho cả 14 bảng: tháng hoặc ngày không còn trong file cũng bị xóa mềm.
 
 - STG 0 dòng: không merge, DWH giữ nguyên.
 - **File phải luôn chứa đủ mọi dữ liệu cần xem trên báo cáo, gồm cả các tháng cũ.** Đưa lên file chỉ có tháng mới thì các tháng cũ bị xóa mềm; đưa lại file đủ thì tự khôi phục ở lần kéo sau.
@@ -231,7 +231,7 @@ Mỗi dòng ghép 1 cột nguồn với 1 cột STG. Script tạo bảng: [`tabl
 
 | Cột | Job Excel (bắt buộc khai) | Job stored / script (không bắt buộc) |
 |---|---|---|
-| `JOB_ID` | Job SDE, vd 401 | Job SDE, vd 7 |
+| `JOB_ID` | Job SDE, vd 14 | Job SDE, vd 7 |
 | `EXCEL_COL` | Chữ cái cột trong sheet: `A`, `B`, ... `ZZ` | NULL |
 | `SRC_COLUMN` | Tiêu đề cột trong file | Tên cột câu lệnh trả về |
 | `STG_COLUMN` | Tên cột bảng STG | Tên cột bảng STG |
@@ -243,7 +243,7 @@ Mỗi dòng ghép 1 cột nguồn với 1 cột STG. Script tạo bảng: [`tabl
 ```sql
 -- Email chuyển từ cột C sang cột F
 UPDATE ADF.PA_JOB_COLUMN SET EXCEL_COL = N'F', UPDATED_AT = SYSDATETIME()
-WHERE  JOB_ID = 401 AND STG_COLUMN = N'Email';
+WHERE  JOB_ID = 14 AND STG_COLUMN = N'Email';
 ```
 
 ### Khi lỗi
@@ -253,4 +253,4 @@ WHERE  JOB_ID = 401 AND STG_COLUMN = N'Email';
 - File chỉ có dòng tiêu đề, hoặc dưới tiêu đề toàn dòng trống: không phải lỗi. Job SDE và SIL đều DONE, không merge, DWH giữ nguyên (`STG rỗng - bỏ qua merge`). Có từ 1 dòng dữ liệu trở lên mới merge.
 - Sheet trống hoàn toàn, không có cả tiêu đề: job SDE FAILED.
 - Chỉ kiểm tra tiêu đề và kiểu dữ liệu: tiêu đề đúng mà dữ liệu dán nhầm giữa 2 cột chữ (vd ID và Code) thì **không** phát hiện được.
-- Sửa xong, lần trigger sau tự chạy lại. Cần ngay thì chạy `PA MANUAL PIPELINE` với `job_id` = 401 (để trống `from`, `to`). Chưa sửa thì job lỗi lại ở mỗi lần trigger.
+- Sửa xong, lần trigger sau tự chạy lại. Cần ngay thì chạy `PA MANUAL PIPELINE` với `job_id` = 14 (để trống `from`, `to`). Chưa sửa thì job lỗi lại ở mỗi lần trigger.

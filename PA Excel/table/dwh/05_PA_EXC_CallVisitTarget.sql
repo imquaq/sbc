@@ -24,10 +24,10 @@ CREATE TABLE STG.PA_EXC_CALL_VISIT_TARGET_FS
     EmployeeCode            NVARCHAR(50)    NULL,      -- [Mã Nhân Viên]
     EmployeeName            NVARCHAR(200)   NULL,      -- [Tên Nhân viên]
     Position                NVARCHAR(100)   NULL,      -- [Chức vụ] (PA Supervisor / PA Leader)
-    TargetCallPerDay        NVARCHAR(100)   NULL,      -- [Chỉ tiêu số call/ngày]
-    TargetCallDaysPerMonth  NVARCHAR(100)   NULL,      -- [Chi tiêu số ngày có call / tháng]
-    TargetHoursPerDay       NVARCHAR(100)   NULL,      -- [Chi tiêu số giờ/ngày (Có bằng số Call luôn)]
-    ExtraExcludedDays       NVARCHAR(100)   NULL,      -- [Loại trừ thêm ngày(tuyến huyện)]
+    TargetCallPerDay        NVARCHAR(100)   NULL,      -- [Chỉ tiêu số call trung bình/ngày]
+    TargetCallDaysPerMonth  NVARCHAR(100)   NULL,      -- [Chi tiêu số ngày có call/ tháng]
+    TargetHoursPerDay       NVARCHAR(100)   NULL,      -- [Chi tiêu số giờ trung bình/ngày]
+    ExtraExcludedDays       NVARCHAR(100)   NULL,      -- [Loại trừ thêm ngày <4/5h cho PAL đi tuyến huyện (Số ngày)]
     ExcludedDaysUnderHours  NVARCHAR(100)   NULL,      -- [LOẠI TRỪ < 5h / 4h (Số ngày)]
     ExcludedWorkDays        NVARCHAR(500)   NULL       -- [Loại trừ ngày công (Ghi chú)] (loại trừ nguyên ngày công: PAL không CI/CO điểm bán nào)
 )
@@ -44,10 +44,10 @@ CREATE TABLE DWH.PA_EXC_CALL_VISIT_TARGET_F
     EmployeeCode            NVARCHAR(50)    NOT NULL,  -- [Mã Nhân Viên]
     EmployeeName            NVARCHAR(200)   NULL,      -- [Tên Nhân viên]
     Position                NVARCHAR(100)   NULL,      -- [Chức vụ] (PA Supervisor / PA Leader)
-    TargetCallPerDay        INT             NULL,      -- [Chỉ tiêu số call/ngày]
-    TargetCallDaysPerMonth  INT             NULL,      -- [Chi tiêu số ngày có call / tháng]
-    TargetHoursPerDay       DECIMAL(9, 2)   NULL,      -- [Chi tiêu số giờ/ngày (Có bằng số Call luôn)]
-    ExtraExcludedDays       INT             NULL,      -- [Loại trừ thêm ngày(tuyến huyện)]
+    TargetCallPerDay        INT             NULL,      -- [Chỉ tiêu số call trung bình/ngày]
+    TargetCallDaysPerMonth  INT             NULL,      -- [Chi tiêu số ngày có call/ tháng]
+    TargetHoursPerDay       DECIMAL(9, 2)   NULL,      -- [Chi tiêu số giờ trung bình/ngày]
+    ExtraExcludedDays       INT             NULL,      -- [Loại trừ thêm ngày <4/5h cho PAL đi tuyến huyện (Số ngày)]
     ExcludedDaysUnderHours  INT             NULL,      -- [LOẠI TRỪ < 5h / 4h (Số ngày)]
     ExcludedWorkDays        INT             NULL,      -- [Loại trừ ngày công (Ghi chú)] (loại trừ nguyên ngày công: PAL không CI/CO điểm bán nào)
     IsDeleted               BIT             NOT NULL,
