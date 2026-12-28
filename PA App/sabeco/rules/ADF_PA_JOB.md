@@ -188,10 +188,12 @@ File Excel trên Blob đi chung luồng với PA App: `PA MASTER PIPELINE` → `
 
 ### Khai file: `ADF.PA_JOB` (chỉ job SDE)
 
+Nạp sẵn: job 14–23, 27 lấy file ở `pa-excel/01. MASTER DATA`; job 24, 25, 26 ở `pa-excel/02. RAW DATA`.
+
 | Cột | Ý nghĩa | Ví dụ |
 |---|---|---|
 | `SRC_TYPE` | `EXCEL` | |
-| `SRC_PATH` | Container, hoặc container/thư mục. Storage account nằm trong linked service `SBC_Blob_Storage` | `pa-excel`, `pa-excel/RAW/2026` |
+| `SRC_PATH` | Container, hoặc container/thư mục. Storage account nằm trong linked service `SBC_Blob_Storage` | `pa-excel/01. MASTER DATA`, `pa-excel/02. RAW DATA` |
 | `SRC_FILE` | Tên file, đúng cả dấu và đuôi | `Product Mapping.xlsx` |
 | `SRC_SHEET` | Tên sheet | `Product` |
 | `SRC_START_CELL` | Ô đầu tiên của dòng tiêu đề, 1 ô | `A2` |
@@ -202,17 +204,19 @@ SET    SRC_FILE = N'Tracking Call (T1-T12-2026).xlsx', UPDATED_AT = SYSDATETIME(
 WHERE  JOB_ID IN (25, 26);
 ```
 
-### Thư mục ngày `yyyyMMdd`
+### Thư mục sao lưu `BACKUP/yyyyMMdd`
 
-Mỗi lần chạy có job Excel, `PA SDE MASTER` xóa thư mục `SRC_PATH/yyyyMMdd` (ngày kéo, giờ VN) nếu đã có, copy lại toàn bộ file ở `SRC_PATH` vào đó, rồi **chỉ đọc bản trong thư mục đó**. Ví dụ ngày 24/12/2026: `pa-excel/Product Mapping.xlsx` → `pa-excel/20261224/Product Mapping.xlsx`.
+Mỗi lần chạy có job Excel, `PA SDE MASTER` copy file ở mỗi `SRC_PATH` vào `<container>/BACKUP/yyyyMMdd/<thư mục nguồn>` (ngày kéo, giờ VN; xóa file cũ ở đó trước nếu đã có), rồi **chỉ đọc bản trong thư mục đó**. Ví dụ ngày 28/12/2026: `pa-excel/01. MASTER DATA/Product Mapping.xlsx` → `pa-excel/BACKUP/20261228/01. MASTER DATA/Product Mapping.xlsx`.
 
-- `SRC_PATH` vẫn khai nơi người dùng để file (`pa-excel`), không khai thư mục ngày.
-- Là copy, không phải di chuyển: file gốc giữ nguyên. Copy mọi file nằm ngay trong `SRC_PATH`, kể cả khi chạy tay 1 job; không copy thư mục con.
-- Một ngày chỉ có 1 thư mục dù chạy nhiều lần. Sau mỗi lần chạy, thư mục giống hệt file gốc lúc đó: file đã đổi tên hoặc bị xóa ở `SRC_PATH` không còn bản cũ.
+- `SRC_PATH` khai nơi người dùng để file gốc. Khai vào trong `BACKUP` thì `ADF.PA_GET_RUN_JOBS` đánh FAILED.
+- Khai thẳng container (`pa-excel`) vẫn được: file lẻ ở gốc vào thẳng `BACKUP/yyyyMMdd`.
+- Chỉ copy `SRC_PATH` của các job Excel trong lần chạy; thư mục không có job nào dùng thì không copy.
+- Là copy, không phải di chuyển: file gốc giữ nguyên. Copy mọi file nằm ngay trong `SRC_PATH`, kể cả khi chạy tay 1 job; không copy thư mục con (vì vậy `BACKUP` không bao giờ bị copy lại). File trong thư mục con thì khai `SRC_PATH` tới đúng thư mục con đó.
+- Một ngày chỉ có 1 thư mục dù chạy nhiều lần. Sau mỗi lần chạy, bản sao của mỗi `SRC_PATH` vừa kéo giống hệt file gốc lúc đó: file đã đổi tên hoặc bị xóa ở `SRC_PATH` không còn bản cũ.
 - Thiếu file hoặc sai tên: chỉ các job của file đó FAILED ở bước đọc file. Xóa hoặc copy thư mục bị lỗi: mọi job Excel của `SRC_PATH` đó FAILED, không đọc bản cũ; job PA App vẫn chạy.
-- **Dọn thư mục cũ:** sau khi copy, pipeline `PA SDE EXCEL CLEANUP` giữ **30 thư mục ngày mới nhất** của mỗi `SRC_PATH`, xóa hẳn các thư mục cũ hơn.
+- **Dọn thư mục cũ:** sau khi copy, pipeline `PA SDE EXCEL CLEANUP` giữ **30 thư mục ngày mới nhất** trong `BACKUP` của mỗi container (tính chung mọi thư mục nguồn), xóa hẳn các thư mục cũ hơn.
   - Đếm theo số thư mục, không theo số ngày: ngày không kéo Excel thì không có thư mục nên không tính.
-  - Chỉ xóa thư mục có tên đúng 8 chữ số và là ngày hợp lệ. File gốc trong `SRC_PATH` và thư mục tên khác không bị đụng tới. Không tự đặt thư mục khác tên dạng `yyyyMMdd` trong `SRC_PATH`.
+  - Chỉ xóa thư mục có tên đúng 8 chữ số và là ngày hợp lệ. File gốc và thư mục nằm ngoài `BACKUP` không bị đụng tới. Không tự đặt thư mục khác tên dạng `yyyyMMdd` trong `BACKUP`.
   - Dọn lỗi thì chỉ pipeline dọn báo Failed trên ADF Monitor (không ghi `ADF.PA_LOG`), không ảnh hưởng job; lần chạy Excel sau dọn lại.
   - Đổi số thư mục giữ lại: sửa `keep_folders` ở activity `Exec_Cleanup` trong `PA SDE MASTER`.
 

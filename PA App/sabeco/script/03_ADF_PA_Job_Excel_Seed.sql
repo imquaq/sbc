@@ -13,7 +13,7 @@ INSERT INTO ADF.PA_JOB
        DAYS_BACK, DAYS_FORWARD, MONTHS_BACK, RUN_DAYS_OF_MONTH, MAX_RUNS_PER_DAY,
        IS_ACTIVE_FLG, UPDATED_AT)
 SELECT 14, N'SDE_PA_EXC_DashboardUser', N'Excel - Danh sách user xem báo cáo PA Dashboard', N'SDE', N'MASTERDATA', 14, NULL, NULL, N'EXCEL', N'STG.PA_EXC_DASHBOARD_USER_DS',
-       N'pa-excel', N'Danh sách User xem báo cáo PA Dashboard.xlsx', N'Sheet1', N'A1',
+       N'pa-excel/01. MASTER DATA', N'Danh sách User xem báo cáo PA Dashboard.xlsx', N'Sheet1', N'A1',
        NULL, NULL, NULL, NULL, NULL,
        1, SYSDATETIME()
 WHERE  NOT EXISTS (SELECT 1 FROM ADF.PA_JOB WHERE JOB_ID = 14);
@@ -48,7 +48,7 @@ INSERT INTO ADF.PA_JOB
        DAYS_BACK, DAYS_FORWARD, MONTHS_BACK, RUN_DAYS_OF_MONTH, MAX_RUNS_PER_DAY,
        IS_ACTIVE_FLG, UPDATED_AT)
 SELECT 15, N'SDE_PA_EXC_WardMapping', N'Excel - Mapping phường/xã 2 cấp - 3 cấp', N'SDE', N'MASTERDATA', 15, NULL, NULL, N'EXCEL', N'STG.PA_EXC_WARD_MAPPING_DS',
-       N'pa-excel', N'Mapping 2 cấp - QUẬN HUYỆN.xlsx', N'2 Cap > 3 Cap', N'A5',
+       N'pa-excel/01. MASTER DATA', N'Mapping 2 cấp - QUẬN HUYỆN.xlsx', N'2 Cap > 3 Cap', N'A5',
        NULL, NULL, NULL, NULL, NULL,
        1, SYSDATETIME()
 WHERE  NOT EXISTS (SELECT 1 FROM ADF.PA_JOB WHERE JOB_ID = 15);
@@ -86,7 +86,7 @@ INSERT INTO ADF.PA_JOB
        DAYS_BACK, DAYS_FORWARD, MONTHS_BACK, RUN_DAYS_OF_MONTH, MAX_RUNS_PER_DAY,
        IS_ACTIVE_FLG, UPDATED_AT)
 SELECT 16, N'SDE_PA_EXC_BravoBudgetCode', N'Excel - Mã ngân sách chi phí', N'SDE', N'MASTERDATA', 16, NULL, NULL, N'EXCEL', N'STG.PA_EXC_BRAVO_BUDGET_CODE_DS',
-       N'pa-excel', N'Mapping chi phí.xlsx', N'Budget Code', N'A1',
+       N'pa-excel/01. MASTER DATA', N'Mapping chi phí.xlsx', N'Budget Code', N'A1',
        NULL, NULL, NULL, NULL, NULL,
        1, SYSDATETIME()
 WHERE  NOT EXISTS (SELECT 1 FROM ADF.PA_JOB WHERE JOB_ID = 16);
@@ -121,7 +121,7 @@ INSERT INTO ADF.PA_JOB
        DAYS_BACK, DAYS_FORWARD, MONTHS_BACK, RUN_DAYS_OF_MONTH, MAX_RUNS_PER_DAY,
        IS_ACTIVE_FLG, UPDATED_AT)
 SELECT 17, N'SDE_PA_EXC_ProductMapping', N'Excel - Danh mục sản phẩm, SKU', N'SDE', N'MASTERDATA', 17, NULL, NULL, N'EXCEL', N'STG.PA_EXC_PRODUCT_MAPPING_DS',
-       N'pa-excel', N'Product Mapping.xlsx', N'Product', N'A2',
+       N'pa-excel/01. MASTER DATA', N'Product Mapping.xlsx', N'Product', N'A2',
        NULL, NULL, NULL, NULL, NULL,
        1, SYSDATETIME()
 WHERE  NOT EXISTS (SELECT 1 FROM ADF.PA_JOB WHERE JOB_ID = 17);
@@ -170,7 +170,7 @@ INSERT INTO ADF.PA_JOB
        DAYS_BACK, DAYS_FORWARD, MONTHS_BACK, RUN_DAYS_OF_MONTH, MAX_RUNS_PER_DAY,
        IS_ACTIVE_FLG, UPDATED_AT)
 SELECT 18, N'SDE_PA_EXC_CallVisitTarget', N'Excel - Chỉ tiêu call visit', N'SDE', N'MASTERDATA', 18, NULL, NULL, N'EXCEL', N'STG.PA_EXC_CALL_VISIT_TARGET_FS',
-       N'pa-excel', N'Chỉ tiêu - Giải trình - Thêm giờ CICO.xlsx', N'Chi tiêu Call Visit', N'A2',
+       N'pa-excel/01. MASTER DATA', N'Chỉ tiêu - Giải trình - Thêm giờ CICO.xlsx', N'Chi tiêu Call Visit', N'A2',
        NULL, NULL, NULL, NULL, NULL,
        1, SYSDATETIME()
 WHERE  NOT EXISTS (SELECT 1 FROM ADF.PA_JOB WHERE JOB_ID = 18);
@@ -210,7 +210,7 @@ INSERT INTO ADF.PA_JOB
        DAYS_BACK, DAYS_FORWARD, MONTHS_BACK, RUN_DAYS_OF_MONTH, MAX_RUNS_PER_DAY,
        IS_ACTIVE_FLG, UPDATED_AT)
 SELECT 19, N'SDE_PA_EXC_CallExclusion', N'Excel - Giải trình loại trừ call', N'SDE', N'MASTERDATA', 19, NULL, NULL, N'EXCEL', N'STG.PA_EXC_CALL_EXCLUSION_FS',
-       N'pa-excel', N'Chỉ tiêu - Giải trình - Thêm giờ CICO.xlsx', N'Giải trình loại trừ call', N'A1',
+       N'pa-excel/01. MASTER DATA', N'Chỉ tiêu - Giải trình - Thêm giờ CICO.xlsx', N'Giải trình loại trừ call', N'A1',
        NULL, NULL, NULL, NULL, NULL,
        1, SYSDATETIME()
 WHERE  NOT EXISTS (SELECT 1 FROM ADF.PA_JOB WHERE JOB_ID = 19);
@@ -248,7 +248,7 @@ INSERT INTO ADF.PA_JOB
        DAYS_BACK, DAYS_FORWARD, MONTHS_BACK, RUN_DAYS_OF_MONTH, MAX_RUNS_PER_DAY,
        IS_ACTIVE_FLG, UPDATED_AT)
 SELECT 20, N'SDE_PA_EXC_CicoExtraHour', N'Excel - Cộng thêm giờ CICO', N'SDE', N'MASTERDATA', 20, NULL, NULL, N'EXCEL', N'STG.PA_EXC_CICO_EXTRA_HOUR_FS',
-       N'pa-excel', N'Chỉ tiêu - Giải trình - Thêm giờ CICO.xlsx', N'Cộng thêm giờ CICO', N'A1',
+       N'pa-excel/01. MASTER DATA', N'Chỉ tiêu - Giải trình - Thêm giờ CICO.xlsx', N'Cộng thêm giờ CICO', N'A1',
        NULL, NULL, NULL, NULL, NULL,
        1, SYSDATETIME()
 WHERE  NOT EXISTS (SELECT 1 FROM ADF.PA_JOB WHERE JOB_ID = 20);
@@ -313,7 +313,7 @@ INSERT INTO ADF.PA_JOB
        DAYS_BACK, DAYS_FORWARD, MONTHS_BACK, RUN_DAYS_OF_MONTH, MAX_RUNS_PER_DAY,
        IS_ACTIVE_FLG, UPDATED_AT)
 SELECT 21, N'SDE_PA_EXC_FieldCheckTarget', N'Excel - Chỉ tiêu Field Check', N'SDE', N'MASTERDATA', 21, NULL, NULL, N'EXCEL', N'STG.PA_EXC_FIELD_CHECK_TARGET_FS',
-       N'pa-excel', N'Target FC - Productivity.xlsx', N'Target Field Check', N'A1',
+       N'pa-excel/01. MASTER DATA', N'Target FC - Productivity.xlsx', N'Target Field Check', N'A1',
        NULL, NULL, NULL, NULL, NULL,
        1, SYSDATETIME()
 WHERE  NOT EXISTS (SELECT 1 FROM ADF.PA_JOB WHERE JOB_ID = 21);
@@ -357,7 +357,7 @@ INSERT INTO ADF.PA_JOB
        DAYS_BACK, DAYS_FORWARD, MONTHS_BACK, RUN_DAYS_OF_MONTH, MAX_RUNS_PER_DAY,
        IS_ACTIVE_FLG, UPDATED_AT)
 SELECT 22, N'SDE_PA_EXC_ProductivityTargetTC', N'Excel - Chỉ tiêu Productivity (TC)', N'SDE', N'MASTERDATA', 22, NULL, NULL, N'EXCEL', N'STG.PA_EXC_PRODUCTIVITY_TARGET_TC_FS',
-       N'pa-excel', N'Target FC - Productivity.xlsx', N'Target Productivity (TC)', N'A1',
+       N'pa-excel/01. MASTER DATA', N'Target FC - Productivity.xlsx', N'Target Productivity (TC)', N'A1',
        NULL, NULL, NULL, NULL, NULL,
        1, SYSDATETIME()
 WHERE  NOT EXISTS (SELECT 1 FROM ADF.PA_JOB WHERE JOB_ID = 22);
@@ -391,7 +391,7 @@ INSERT INTO ADF.PA_JOB
        DAYS_BACK, DAYS_FORWARD, MONTHS_BACK, RUN_DAYS_OF_MONTH, MAX_RUNS_PER_DAY,
        IS_ACTIVE_FLG, UPDATED_AT)
 SELECT 23, N'SDE_PA_EXC_ProductivityTargetPAS', N'Excel - Chỉ tiêu Productivity (PAS)', N'SDE', N'MASTERDATA', 23, NULL, NULL, N'EXCEL', N'STG.PA_EXC_PRODUCTIVITY_TARGET_PAS_FS',
-       N'pa-excel', N'Target FC - Productivity.xlsx', N'Target Productivity (PAS)', N'A1',
+       N'pa-excel/01. MASTER DATA', N'Target FC - Productivity.xlsx', N'Target Productivity (PAS)', N'A1',
        NULL, NULL, NULL, NULL, NULL,
        1, SYSDATETIME()
 WHERE  NOT EXISTS (SELECT 1 FROM ADF.PA_JOB WHERE JOB_ID = 23);
@@ -427,7 +427,7 @@ INSERT INTO ADF.PA_JOB
        DAYS_BACK, DAYS_FORWARD, MONTHS_BACK, RUN_DAYS_OF_MONTH, MAX_RUNS_PER_DAY,
        IS_ACTIVE_FLG, UPDATED_AT)
 SELECT 24, N'SDE_PA_EXC_SfaInventoryUpdateMonthly', N'Excel - Tồn kho SFA - PA App theo tháng', N'SDE', N'MASTERDATA', 24, NULL, NULL, N'EXCEL', N'STG.PA_EXC_SFA_INVENTORY_UPDATE_MONTHLY_FS',
-       N'pa-excel', N'Tồn kho PA App - SFA.xlsx', N'Tồn kho SFA-PA App', N'A3',
+       N'pa-excel/02. RAW DATA', N'Tồn kho PA App - SFA.xlsx', N'Tồn kho SFA-PA App', N'A3',
        NULL, NULL, NULL, NULL, NULL,
        1, SYSDATETIME()
 WHERE  NOT EXISTS (SELECT 1 FROM ADF.PA_JOB WHERE JOB_ID = 24);
@@ -470,7 +470,7 @@ INSERT INTO ADF.PA_JOB
        DAYS_BACK, DAYS_FORWARD, MONTHS_BACK, RUN_DAYS_OF_MONTH, MAX_RUNS_PER_DAY,
        IS_ACTIVE_FLG, UPDATED_AT)
 SELECT 25, N'SDE_PA_EXC_TrackingCallPAL', N'Excel - Tracking Call PAL', N'SDE', N'MASTERDATA', 25, NULL, NULL, N'EXCEL', N'STG.PA_EXC_TRACKING_CALL_PAL_FS',
-       N'pa-excel', N'Tracking Call (T1-T10-2026).xlsx', N'Tracking Call PAL', N'A2',
+       N'pa-excel/02. RAW DATA', N'Tracking Call (T1-T10-2026).xlsx', N'Tracking Call PAL', N'A2',
        NULL, NULL, NULL, NULL, NULL,
        1, SYSDATETIME()
 WHERE  NOT EXISTS (SELECT 1 FROM ADF.PA_JOB WHERE JOB_ID = 25);
@@ -537,7 +537,7 @@ INSERT INTO ADF.PA_JOB
        DAYS_BACK, DAYS_FORWARD, MONTHS_BACK, RUN_DAYS_OF_MONTH, MAX_RUNS_PER_DAY,
        IS_ACTIVE_FLG, UPDATED_AT)
 SELECT 26, N'SDE_PA_EXC_TrackingCallPAS', N'Excel - Tracking Call PAS', N'SDE', N'MASTERDATA', 26, NULL, NULL, N'EXCEL', N'STG.PA_EXC_TRACKING_CALL_PAS_FS',
-       N'pa-excel', N'Tracking Call (T1-T10-2026).xlsx', N'Tracking Call PAS', N'A2',
+       N'pa-excel/02. RAW DATA', N'Tracking Call (T1-T10-2026).xlsx', N'Tracking Call PAS', N'A2',
        NULL, NULL, NULL, NULL, NULL,
        1, SYSDATETIME()
 WHERE  NOT EXISTS (SELECT 1 FROM ADF.PA_JOB WHERE JOB_ID = 26);
@@ -602,7 +602,7 @@ INSERT INTO ADF.PA_JOB
        DAYS_BACK, DAYS_FORWARD, MONTHS_BACK, RUN_DAYS_OF_MONTH, MAX_RUNS_PER_DAY,
        IS_ACTIVE_FLG, UPDATED_AT)
 SELECT 27, N'SDE_PA_EXC_DashboardWording', N'Excel - Từ ngữ hiển thị trên PA Dashboard', N'SDE', N'MASTERDATA', 27, NULL, NULL, N'EXCEL', N'STG.PA_EXC_DASHBOARD_WORDING_DS',
-       N'pa-excel', N'PA_Dashboard_Wording.xlsx', N'WORDING_PBI', N'A1',
+       N'pa-excel/01. MASTER DATA', N'PA_Dashboard_Wording.xlsx', N'WORDING_PBI', N'A1',
        NULL, NULL, NULL, NULL, NULL,
        1, SYSDATETIME()
 WHERE  NOT EXISTS (SELECT 1 FROM ADF.PA_JOB WHERE JOB_ID = 27);

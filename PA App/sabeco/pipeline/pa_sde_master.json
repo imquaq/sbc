@@ -1,7 +1,7 @@
 {
     "name": "PA SDE MASTER",
     "properties": {
-        "description": "Lấy yêu cầu SDE PENDING hôm nay (ADF.PA_GET_RUN_JOBS); có job Excel thì với mỗi SRC_PATH: xóa thư mục ngày <SRC_PATH>/yyyyMMdd (giờ VN) nếu đã có, copy lại toàn bộ file ở SRC_PATH vào đó; chạy tối đa 4 job song song: SRC_TYPE = EXCEL -> PA SDE EXCEL JOB (đọc file trong thư mục ngày), còn lại -> PA SDE JOB; mỗi SRC_PATH gọi PA SDE EXCEL CLEANUP để chỉ giữ 30 thư mục ngày mới nhất.",
+        "description": "Lấy yêu cầu SDE PENDING hôm nay (ADF.PA_GET_RUN_JOBS); có job Excel thì với mỗi SRC_PATH (container/thư mục): xóa file cũ trong <container>/BACKUP/yyyyMMdd/<thư mục> (giờ VN) nếu đã có, copy lại các file nằm ngay trong SRC_PATH vào đó (không copy thư mục con); chạy tối đa 4 job song song: SRC_TYPE = EXCEL -> PA SDE EXCEL JOB (đọc file trong thư mục ngày), còn lại -> PA SDE JOB; mỗi container gọi PA SDE EXCEL CLEANUP để BACKUP chỉ giữ 30 thư mục ngày mới nhất.",
         "activities": [
             {
                 "name": "Get_Run_Jobs",
@@ -51,7 +51,7 @@
                 "typeProperties": {
                     "variableName": "folder_date",
                     "value": {
-                        "value": "@formatDateTime(convertTimeZone(utcNow(), 'UTC', 'SE Asia Standard Time'), 'yyyyMMdd')",
+                        "value": "@concat('BACKUP/', formatDateTime(convertTimeZone(utcNow(), 'UTC', 'SE Asia Standard Time'), 'yyyyMMdd'))",
                         "type": "Expression"
                     }
                 }
@@ -111,6 +111,19 @@
                                     "type": "Expression"
                                 }
                             }
+                        },
+                        {
+                            "name": "Add_Backup_Path",
+                            "type": "AppendVariable",
+                            "dependsOn": [],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "variableName": "backup_paths",
+                                "value": {
+                                    "value": "@concat(first(split(item().SRC_PATH, '/')), '/BACKUP')",
+                                    "type": "Expression"
+                                }
+                            }
                         }
                     ]
                 }
@@ -157,7 +170,7 @@
                                             "type": "Expression"
                                         },
                                         "Folder": {
-                                            "value": "@join(skip(split(concat(item(), '/', variables('folder_date')), '/'), 1), '/')",
+                                            "value": "@concat(variables('folder_date'), if(contains(item(), '/'), concat('/', join(skip(split(item(), '/'), 1), '/')), ''))",
                                             "type": "Expression"
                                         }
                                     }
@@ -214,7 +227,7 @@
                                                         "type": "Expression"
                                                     },
                                                     "Folder": {
-                                                        "value": "@join(skip(split(concat(item(), '/', variables('folder_date')), '/'), 1), '/')",
+                                                        "value": "@concat(variables('folder_date'), if(contains(item(), '/'), concat('/', join(skip(split(item(), '/'), 1), '/')), ''))",
                                                         "type": "Expression"
                                                     }
                                                 }
@@ -222,7 +235,7 @@
                                             "enableLogging": false,
                                             "storeSettings": {
                                                 "type": "AzureBlobStorageReadSettings",
-                                                "recursive": true
+                                                "recursive": false
                                             }
                                         }
                                     }
@@ -291,7 +304,7 @@
                                             "type": "Expression"
                                         },
                                         "Folder": {
-                                            "value": "@join(skip(split(concat(item(), '/', variables('folder_date')), '/'), 1), '/')",
+                                            "value": "@concat(variables('folder_date'), if(contains(item(), '/'), concat('/', join(skip(split(item(), '/'), 1), '/')), ''))",
                                             "type": "Expression"
                                         }
                                     }
@@ -378,7 +391,7 @@
                                                     "type": "Expression"
                                                 },
                                                 "src_path": {
-                                                    "value": "@concat(item().SRC_PATH, '/', variables('folder_date'))",
+                                                    "value": "@concat(first(split(item().SRC_PATH, '/')), '/', variables('folder_date'), if(contains(item().SRC_PATH, '/'), concat('/', join(skip(split(item().SRC_PATH, '/'), 1), '/')), ''))",
                                                     "type": "Expression"
                                                 },
                                                 "src_file": {
@@ -465,7 +478,7 @@
                 "userProperties": [],
                 "typeProperties": {
                     "items": {
-                        "value": "@union(variables('excel_paths'), variables('excel_paths'))",
+                        "value": "@union(variables('backup_paths'), variables('backup_paths'))",
                         "type": "Expression"
                     },
                     "isSequential": false,
@@ -513,6 +526,10 @@
                 "type": "String"
             },
             "excel_paths": {
+                "type": "Array",
+                "defaultValue": []
+            },
+            "backup_paths": {
                 "type": "Array",
                 "defaultValue": []
             },

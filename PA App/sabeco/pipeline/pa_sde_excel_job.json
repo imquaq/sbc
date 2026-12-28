@@ -1,7 +1,7 @@
 {
     "name": "PA SDE EXCEL JOB",
     "properties": {
-        "description": "Chạy 1 yêu cầu SDE Excel: copy 1 sheet từ file trong thư mục ngày (src_path = <SRC_PATH>/yyyyMMdd) vào bảng STG theo mapping ADF.PA_JOB_COLUMN, kiểm tra tiêu đề, xóa dòng tiêu đề và dòng trống, ghi DONE/FAILED vào ADF.PA_RUN_REQUEST.",
+        "description": "Chạy 1 yêu cầu SDE Excel: copy 1 sheet từ file trong thư mục ngày (src_path = <container>/BACKUP/yyyyMMdd/<thư mục nguồn>) vào bảng STG theo mapping ADF.PA_JOB_COLUMN, kiểm tra tiêu đề, xóa dòng tiêu đề và dòng trống, ghi DONE/FAILED vào ADF.PA_RUN_REQUEST.",
         "activities": [
             {
                 "name": "If_File_Copied",

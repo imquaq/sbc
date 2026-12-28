@@ -11,7 +11,7 @@ PA App ──(ADF Copy, job SDE)──> STG.PA_* ──(proc merge, job SIL)─�
 - **Power BI** đọc view `DWH.VW_PA_<NAME>_<D|F>` (chỉ dòng chưa xóa), cùng hậu tố với bảng DWH. Coaching, FieldCheck đọc 2 view `_HEADER_F` (1 dòng / lượt) và `_ANSWER_F` (câu hỏi + câu trả lời), nối 1 - n bằng `CheckKey`. Survey là 1 view `DWH.VW_PA_SURVEY_F`, 1 dòng / câu trả lời như bảng DWH.
 - Bảng `_D` = danh mục (01, 02, 05, 07), `_F` = dữ liệu phát sinh (còn lại). Bảng STG thêm `S` ở cuối: `_DS`, `_FS` (vd `STG.PA_OUTLET_DS` → `DWH.PA_OUTLET_D`). Tên bảng, view, proc viết hoa, các từ tách bằng dấu `_` (vd `DWH.PA_SHARE_OF_TABLE_F`, `ADF.MERGE_PA_SHARE_OF_TABLE`).
 
-Ngoài PA App, 14 sheet Excel trên Blob cũng nạp qua cùng pipeline này (job 14–27, vào `DWH.PA_EXC_*`): xem [rules/ADF_PA_JOB.md](rules/ADF_PA_JOB.md) mục 8.
+Ngoài PA App, 14 sheet Excel trên Blob cũng nạp qua cùng pipeline này (job 14–27, vào `DWH.PA_EXC_*`), file gốc ở `pa-excel/01. MASTER DATA` và `pa-excel/02. RAW DATA`, bản sao theo ngày ở `pa-excel/BACKUP`: xem [rules/ADF_PA_JOB.md](rules/ADF_PA_JOB.md) mục 8.
 
 Pipeline dùng 5 bảng điều khiển và theo dõi trên Synapse:
 

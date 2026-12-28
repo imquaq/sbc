@@ -147,6 +147,9 @@ BEGIN
                 WHEN j.SRC_TYPE = N'EXCEL' AND (LTRIM(j.SRC_PATH) LIKE N'/%' OR CHARINDEX(N'\', j.SRC_PATH) > 0)
                 THEN N'Lỗi: SRC_PATH phải có dạng container hoặc container/thư mục, vd pa-excel/RAW'
                 WHEN j.SRC_TYPE = N'EXCEL'
+                 AND SUBSTRING(UPPER(LTRIM(RTRIM(j.SRC_PATH))) + N'/', CHARINDEX(N'/', LTRIM(RTRIM(j.SRC_PATH)) + N'/') + 1, 7) = N'BACKUP/'
+                THEN N'Lỗi: SRC_PATH không được nằm trong thư mục BACKUP (nơi pipeline lưu bản sao theo ngày), hãy khai thư mục chứa file gốc'
+                WHEN j.SRC_TYPE = N'EXCEL'
                  AND (   NOT (UPPER(LTRIM(RTRIM(j.SRC_START_CELL))) LIKE N'[A-Z][1-9]%' OR UPPER(LTRIM(RTRIM(j.SRC_START_CELL))) LIKE N'[A-Z][A-Z][1-9]%')
                       OR SUBSTRING(LTRIM(RTRIM(j.SRC_START_CELL)), 3, 10) LIKE N'%[^0-9]%')
                 THEN N'Lỗi: SRC_START_CELL phải là 1 ô, vd A1 hoặc A5'

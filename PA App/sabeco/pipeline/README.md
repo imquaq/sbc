@@ -12,8 +12,8 @@ TR_PA_EVERY_1_HOUR (mỗi 1 giờ)
     ├── Exec_SDE_Master     : PA SDE MASTER
     │   ├── Get_Run_Jobs    : EXEC ADF.PA_GET_RUN_JOBS 'SDE'     -> nhận yêu cầu, chuyển RUNNING
     │   ├── Set_Folder_Date, ForEach_Excel_File : lấy ngày kéo (giờ VN) và danh sách SRC_PATH của các job Excel sắp chạy
-    │   ├── ForEach_Excel_Path : mỗi SRC_PATH xóa thư mục SRC_PATH/yyyyMMdd nếu đã có, rồi copy lại toàn bộ file ở SRC_PATH vào đó
-    │   ├── ForEach_Cleanup -> PA SDE EXCEL CLEANUP (không chờ): mỗi SRC_PATH giữ 30 thư mục ngày mới nhất, xóa thư mục cũ hơn
+    │   ├── ForEach_Excel_Path : mỗi SRC_PATH copy các file nằm ngay trong đó vào <container>/BACKUP/yyyyMMdd/<thư mục nguồn>, xóa file cũ ở đó trước nếu đã có
+    │   ├── ForEach_Cleanup -> PA SDE EXCEL CLEANUP (không chờ): BACKUP của mỗi container giữ 30 thư mục ngày mới nhất, xóa thư mục cũ hơn
     │   └── ForEach (4 song song), If_Excel theo SRC_TYPE
     │       ├── PA_APP -> PA SDE JOB
     │       │   ├── Copy_To_STG  : TRUNCATE STG, copy SRC_QUERY từ PA App
