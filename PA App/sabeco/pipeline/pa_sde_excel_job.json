@@ -1,7 +1,7 @@
 {
     "name": "PA SDE EXCEL JOB",
     "properties": {
-        "description": "Chạy 1 yêu cầu SDE Excel: copy 1 sheet từ file trong thư mục ngày (src_path = <container>/BACKUP/yyyyMMdd/<thư mục nguồn>) vào bảng STG theo mapping ADF.PA_JOB_COLUMN, kiểm tra tiêu đề, xóa dòng tiêu đề và dòng trống, ghi DONE/FAILED vào ADF.PA_RUN_REQUEST.",
+        "description": "Chạy 1 yêu cầu SDE Excel: copy 1 sheet từ file trong thư mục ngày (src_path = <container>/BACKUP/yyyyMMdd/<thư mục nguồn>) vào bảng STG theo mapping ADF.PA_JOB_COLUMN, kiểm tra tiêu đề, xóa dòng tiêu đề và dòng trống, ghi DONE/FAILED vào ADF.PA_RUN_REQUEST. file_key = \"SRC_PATH/SRC_FILE|giờ sửa file gốc\", lưu lên yêu cầu SDE (ADF.PA_SET_FILE_KEY) để lần sau bỏ qua nếu file không đổi.",
         "activities": [
             {
                 "name": "If_File_Copied",
@@ -347,6 +347,49 @@
                 }
             },
             {
+                "name": "Save_File_Key",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [
+                    {
+                        "activity": "Check_Header",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "storedProcedureName": "[ADF].[PA_SET_FILE_KEY]",
+                    "storedProcedureParameters": {
+                        "RequestId": {
+                            "value": {
+                                "value": "@pipeline().parameters.request_id",
+                                "type": "Expression"
+                            },
+                            "type": "Int64"
+                        },
+                        "FileKey": {
+                            "value": {
+                                "value": "@pipeline().parameters.file_key",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        }
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "sbcdwddev",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
                 "name": "Set_Done",
                 "type": "SqlServerStoredProcedure",
                 "dependsOn": [
@@ -354,6 +397,12 @@
                         "activity": "Check_Header",
                         "dependencyConditions": [
                             "Succeeded"
+                        ]
+                    },
+                    {
+                        "activity": "Save_File_Key",
+                        "dependencyConditions": [
+                            "Completed"
                         ]
                     }
                 ],
@@ -431,6 +480,10 @@
             },
             "file_copied": {
                 "type": "bool"
+            },
+            "file_key": {
+                "type": "string",
+                "defaultValue": ""
             }
         },
         "annotations": [],

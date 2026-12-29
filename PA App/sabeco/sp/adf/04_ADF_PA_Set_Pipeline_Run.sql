@@ -7,10 +7,11 @@
                        gọi nhiều lần thì MESSAGE nối thêm, ngăn cách ' | '; ghi FINISHED_AT (Prepare lỗi thì không có bước cuối).
                     cuối lần chạy (sau SIL)         -> @Status = N'DONE', @Message = '' (luôn gọi khi đã qua Prepare, kể cả SDE/SIL lỗi).
    Việc làm khi DONE:
-     - đếm yêu cầu SDE / SIL theo RUN_ID trong ADF.PA_RUN_REQUEST (đã nhận, DONE, FAILED);
+     - đếm yêu cầu SDE / SIL theo RUN_ID trong ADF.PA_RUN_REQUEST (đã nhận, DONE, FAILED); yêu cầu SKIPPED (file Excel không đổi) không tính
+       vào số đã nhận, chỉ nêu trong MESSAGE;
      - STATUS = FAILED nếu trước đó đã ghi lỗi pipeline hoặc có yêu cầu FAILED; ngược lại DONE;
      - MESSAGE: giữ lỗi pipeline đã ghi; chỉ có yêu cầu FAILED -> 'Lỗi: có N yêu cầu FAILED ...';
-                không lỗi -> 'Xong: SDE a/b, SIL c/d'.
+                không lỗi -> 'Xong: SDE a/b, SIL c/d', có job bỏ qua thì thêm ', bỏ qua N job Excel (file không đổi)'.
    Log chi tiết   : ghi ADF.PA_LOG, LOG_SOURCE = PIPELINE: mỗi lỗi pipeline 1 dòng ERROR; cuối lần chạy không lỗi -> 1 dòng SUCCESS.
    ===================================================================== */
 IF OBJECT_ID(N'ADF.PA_SET_PIPELINE_RUN', N'P') IS NOT NULL
@@ -70,10 +71,11 @@ BEGIN
         WITH ( DISTRIBUTION = ROUND_ROBIN, HEAP )
         AS
         SELECT @RunId AS RUN_ID,
-               ISNULL(SUM(CASE WHEN j.STAGE_GROUP = N'SDE' THEN 1 ELSE 0 END), 0)                           AS SDE_PICKED_CNT,
+               ISNULL(SUM(CASE WHEN j.STAGE_GROUP = N'SDE' AND r.STATUS = N'SKIPPED' THEN 1 ELSE 0 END), 0) AS SKIP_CNT,
+               ISNULL(SUM(CASE WHEN j.STAGE_GROUP = N'SDE' AND r.STATUS <> N'SKIPPED' THEN 1 ELSE 0 END), 0) AS SDE_PICKED_CNT,
                ISNULL(SUM(CASE WHEN j.STAGE_GROUP = N'SDE' AND r.STATUS = N'DONE'   THEN 1 ELSE 0 END), 0) AS SDE_DONE_CNT,
                ISNULL(SUM(CASE WHEN j.STAGE_GROUP = N'SDE' AND r.STATUS = N'FAILED' THEN 1 ELSE 0 END), 0) AS SDE_FAILED_CNT,
-               ISNULL(SUM(CASE WHEN j.STAGE_GROUP = N'SIL' THEN 1 ELSE 0 END), 0)                           AS SIL_PICKED_CNT,
+               ISNULL(SUM(CASE WHEN j.STAGE_GROUP = N'SIL' AND r.STATUS <> N'SKIPPED' THEN 1 ELSE 0 END), 0) AS SIL_PICKED_CNT,
                ISNULL(SUM(CASE WHEN j.STAGE_GROUP = N'SIL' AND r.STATUS = N'DONE'   THEN 1 ELSE 0 END), 0) AS SIL_DONE_CNT,
                ISNULL(SUM(CASE WHEN j.STAGE_GROUP = N'SIL' AND r.STATUS = N'FAILED' THEN 1 ELSE 0 END), 0) AS SIL_FAILED_CNT
         FROM   ADF.PA_RUN_REQUEST AS r, ADF.PA_JOB AS j
@@ -95,7 +97,8 @@ BEGIN
                                           THEN N'Lỗi: có ' + CAST(c.SDE_FAILED_CNT + c.SIL_FAILED_CNT AS NVARCHAR(10))
                                                + N' yêu cầu FAILED - xem ADF.PA_RUN_REQUEST theo RUN_ID'
                                      ELSE N'Xong: SDE ' + CAST(c.SDE_DONE_CNT AS NVARCHAR(10)) + N'/' + CAST(c.SDE_PICKED_CNT AS NVARCHAR(10))
-                                          + N', SIL ' + CAST(c.SIL_DONE_CNT AS NVARCHAR(10)) + N'/' + CAST(c.SIL_PICKED_CNT AS NVARCHAR(10)) END,
+                                          + N', SIL ' + CAST(c.SIL_DONE_CNT AS NVARCHAR(10)) + N'/' + CAST(c.SIL_PICKED_CNT AS NVARCHAR(10))
+                                          + CASE WHEN c.SKIP_CNT > 0 THEN N', bỏ qua ' + CAST(c.SKIP_CNT AS NVARCHAR(10)) + N' job Excel (file không đổi)' ELSE N'' END END,
                FINISHED_AT    = @Now,
                UPDATED_AT     = @Now
         FROM   #Cnt AS c

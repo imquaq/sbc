@@ -432,6 +432,8 @@ BEGIN
                 THEN ROW_NUMBER() OVER (PARTITION BY j.SRC_TYPE, REPLACE(LTRIM(RTRIM(j.SRC_PATH)) + N'|', N'/|', N'|'), LTRIM(RTRIM(j.SRC_FILE)) ORDER BY j.JOB_ID)
                 ELSE 0 END AS FILE_NO,
            UPPER(LTRIM(RTRIM(j.SRC_START_CELL))) AS SRC_START_CELL,
+           CASE WHEN j.SRC_TYPE = N'EXCEL' AND r.REQUEST_TYPE = N'SCHEDULE' AND c.CFG_AT < j.LOADED_AT
+                THEN ISNULL(j.LOADED_FILE_KEY, N'') ELSE N'' END AS LOADED_FILE_KEY,
            CASE WHEN t.TXT IS NULL THEN N'{"type":"TabularTranslator"}'
                 ELSE N'{"type":"TabularTranslator","mappings":[' + SUBSTRING(t.TXT, 2, LEN(t.TXT)) + N']'
                      + CASE WHEN j.SRC_TYPE = N'EXCEL'
@@ -444,6 +446,14 @@ BEGIN
             ON r.REQUEST_ID = k.REQUEST_ID
     LEFT JOIN #Trans AS t
            ON t.JOB_ID = k.JOB_ID
+    LEFT JOIN (SELECT x.JOB_ID, MAX(x.UPDATED_AT) AS CFG_AT
+               FROM  (SELECT JOB_ID, UPDATED_AT FROM ADF.PA_JOB WHERE STAGE_GROUP = N'SDE'
+                      UNION ALL
+                      SELECT JOB_ID - 100, UPDATED_AT FROM ADF.PA_JOB WHERE STAGE_GROUP = N'SIL'
+                      UNION ALL
+                      SELECT JOB_ID, UPDATED_AT FROM ADF.PA_JOB_COLUMN) AS x
+               GROUP BY x.JOB_ID) AS c
+           ON c.JOB_ID = k.JOB_ID
     WHERE  r.RUN_ID = @RunId
       AND  r.STATUS = N'RUNNING'
     ORDER BY j.JOB_ORDER;
@@ -458,7 +468,8 @@ GO
 CREATE PROC ADF.PA_SET_RUN_STATUS @RequestId [BIGINT], @Status [NVARCHAR](20), @Message [NVARCHAR](4000), @RowCnt [BIGINT] AS
 BEGIN
     SET NOCOUNT ON;
-    DECLARE @LogType NVARCHAR(20);
+    DECLARE @LogType      NVARCHAR(20);
+    DECLARE @SdeRequestId BIGINT;
     IF @Status NOT IN (N'DONE', N'FAILED')
         THROW 50010, N'@Status chỉ nhận DONE hoặc FAILED.', 1;
     UPDATE ADF.PA_RUN_REQUEST
@@ -467,6 +478,28 @@ BEGIN
            MESSAGE       = NULLIF(LEFT(@Message, 4000), N''),
            UPDATED_AT    = SYSDATETIME()
     WHERE  REQUEST_ID = @RequestId;
+    IF @Status = N'DONE'
+    BEGIN
+        BEGIN TRY
+            SET @SdeRequestId = (SELECT MAX(d.REQUEST_ID)
+                                 FROM   ADF.PA_RUN_REQUEST AS d, ADF.PA_RUN_REQUEST AS r
+                                 WHERE  r.REQUEST_ID = @RequestId
+                                   AND  d.JOB_ID = r.JOB_ID - 100
+                                   AND  d.RUN_ID = r.RUN_ID
+                                   AND  d.STATUS = N'DONE'
+                                   AND  d.SRC_FILE_KEY IS NOT NULL);
+            UPDATE ADF.PA_JOB
+            SET    LOADED_FILE_KEY = d.SRC_FILE_KEY,
+                   LOADED_AT       = d.STARTED_AT
+            FROM   ADF.PA_RUN_REQUEST AS d
+            WHERE  ADF.PA_JOB.JOB_ID = d.JOB_ID
+              AND  ADF.PA_JOB.SRC_TYPE = N'EXCEL'
+              AND  d.REQUEST_ID = @SdeRequestId;
+        END TRY
+        BEGIN CATCH
+            SET @LogType = NULL;
+        END CATCH
+    END
     BEGIN TRY
         SET @LogType = CASE WHEN @Status = N'DONE' THEN N'SUCCESS' ELSE N'ERROR' END;
         INSERT INTO ADF.PA_LOG
@@ -537,10 +570,11 @@ BEGIN
         WITH ( DISTRIBUTION = ROUND_ROBIN, HEAP )
         AS
         SELECT @RunId AS RUN_ID,
-               ISNULL(SUM(CASE WHEN j.STAGE_GROUP = N'SDE' THEN 1 ELSE 0 END), 0)                           AS SDE_PICKED_CNT,
+               ISNULL(SUM(CASE WHEN j.STAGE_GROUP = N'SDE' AND r.STATUS = N'SKIPPED' THEN 1 ELSE 0 END), 0) AS SKIP_CNT,
+               ISNULL(SUM(CASE WHEN j.STAGE_GROUP = N'SDE' AND r.STATUS <> N'SKIPPED' THEN 1 ELSE 0 END), 0) AS SDE_PICKED_CNT,
                ISNULL(SUM(CASE WHEN j.STAGE_GROUP = N'SDE' AND r.STATUS = N'DONE'   THEN 1 ELSE 0 END), 0) AS SDE_DONE_CNT,
                ISNULL(SUM(CASE WHEN j.STAGE_GROUP = N'SDE' AND r.STATUS = N'FAILED' THEN 1 ELSE 0 END), 0) AS SDE_FAILED_CNT,
-               ISNULL(SUM(CASE WHEN j.STAGE_GROUP = N'SIL' THEN 1 ELSE 0 END), 0)                           AS SIL_PICKED_CNT,
+               ISNULL(SUM(CASE WHEN j.STAGE_GROUP = N'SIL' AND r.STATUS <> N'SKIPPED' THEN 1 ELSE 0 END), 0) AS SIL_PICKED_CNT,
                ISNULL(SUM(CASE WHEN j.STAGE_GROUP = N'SIL' AND r.STATUS = N'DONE'   THEN 1 ELSE 0 END), 0) AS SIL_DONE_CNT,
                ISNULL(SUM(CASE WHEN j.STAGE_GROUP = N'SIL' AND r.STATUS = N'FAILED' THEN 1 ELSE 0 END), 0) AS SIL_FAILED_CNT
         FROM   ADF.PA_RUN_REQUEST AS r, ADF.PA_JOB AS j
@@ -561,7 +595,8 @@ BEGIN
                                           THEN N'Lỗi: có ' + CAST(c.SDE_FAILED_CNT + c.SIL_FAILED_CNT AS NVARCHAR(10))
                                                + N' yêu cầu FAILED - xem ADF.PA_RUN_REQUEST theo RUN_ID'
                                      ELSE N'Xong: SDE ' + CAST(c.SDE_DONE_CNT AS NVARCHAR(10)) + N'/' + CAST(c.SDE_PICKED_CNT AS NVARCHAR(10))
-                                          + N', SIL ' + CAST(c.SIL_DONE_CNT AS NVARCHAR(10)) + N'/' + CAST(c.SIL_PICKED_CNT AS NVARCHAR(10)) END,
+                                          + N', SIL ' + CAST(c.SIL_DONE_CNT AS NVARCHAR(10)) + N'/' + CAST(c.SIL_PICKED_CNT AS NVARCHAR(10))
+                                          + CASE WHEN c.SKIP_CNT > 0 THEN N', bỏ qua ' + CAST(c.SKIP_CNT AS NVARCHAR(10)) + N' job Excel (file không đổi)' ELSE N'' END END,
                FINISHED_AT    = @Now,
                UPDATED_AT     = @Now
         FROM   #Cnt AS c
@@ -1046,6 +1081,55 @@ FROM  (SELECT TOP 1 y.MATCH_CNT, y.ANY_CNT, y.MSG
     END
     SET @Sql = N'DELETE FROM ' + @Tgt + N' WHERE (' + @DelCond + N') OR (' + @Blank + N');';
     EXEC (@Sql);
+END
+GO
+
+IF OBJECT_ID(N'ADF.PA_SET_FILE_KEY', N'P') IS NOT NULL
+    DROP PROCEDURE ADF.PA_SET_FILE_KEY;
+GO
+CREATE PROC ADF.PA_SET_FILE_KEY @RequestId [BIGINT], @FileKey [NVARCHAR](1000) AS
+BEGIN
+    SET NOCOUNT ON;
+    UPDATE ADF.PA_RUN_REQUEST
+    SET    SRC_FILE_KEY = NULLIF(@FileKey, N''),
+           UPDATED_AT   = SYSDATETIME()
+    WHERE  REQUEST_ID = @RequestId;
+END
+GO
+
+IF OBJECT_ID(N'ADF.PA_SKIP_RUN_REQUEST', N'P') IS NOT NULL
+    DROP PROCEDURE ADF.PA_SKIP_RUN_REQUEST;
+GO
+CREATE PROC ADF.PA_SKIP_RUN_REQUEST @RequestId [BIGINT] AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @Now     DATETIME2(0);
+    DECLARE @Msg     NVARCHAR(200);
+    DECLARE @JobId   INT;
+    DECLARE @RunDate DATE;
+    DECLARE @RunId   NVARCHAR(100);
+    SET @Now     = SYSDATETIME();
+    SET @Msg     = N'Bỏ qua: file không đổi từ lần nạp thành công trước';
+    SET @JobId   = (SELECT MAX(JOB_ID)   FROM ADF.PA_RUN_REQUEST WHERE REQUEST_ID = @RequestId AND STATUS = N'RUNNING');
+    SET @RunDate = (SELECT MAX(RUN_DATE) FROM ADF.PA_RUN_REQUEST WHERE REQUEST_ID = @RequestId AND STATUS = N'RUNNING');
+    SET @RunId   = (SELECT MAX(RUN_ID)   FROM ADF.PA_RUN_REQUEST WHERE REQUEST_ID = @RequestId AND STATUS = N'RUNNING');
+    UPDATE ADF.PA_RUN_REQUEST
+    SET    STATUS      = N'SKIPPED',
+           RUN_ID      = @RunId,
+           STARTED_AT  = ISNULL(STARTED_AT, @Now),
+           FINISHED_AT = @Now,
+           MESSAGE     = @Msg,
+           UPDATED_AT  = @Now
+    WHERE  @JobId IS NOT NULL
+      AND  (   (REQUEST_ID = @RequestId AND STATUS = N'RUNNING')
+            OR (JOB_ID = @JobId + 100 AND RUN_DATE = @RunDate AND STATUS = N'PENDING' AND REQUEST_TYPE = N'SCHEDULE'));
+    INSERT INTO ADF.PA_LOG
+          (RUN_ID, LOG_SOURCE, SOURCE_NAME, JOB_ID, LOG_TYPE, STEP_NAME,
+           ROW_CNT, DUP_KEY_CNT, DUP_ROW_CNT, ERROR_CODE, MESSAGE, LOGGED_AT)
+    SELECT @RunId, N'JOB', j.JOB_NAME, j.JOB_ID, N'SUCCESS', N'Kiểm tra file Excel',
+           NULL, NULL, NULL, NULL, @Msg, @Now
+    FROM   ADF.PA_JOB AS j
+    WHERE  j.JOB_ID = @JobId;
 END
 GO
 

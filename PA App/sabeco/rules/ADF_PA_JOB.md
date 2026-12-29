@@ -28,7 +28,7 @@ Bảng DWH và view dùng hậu tố `_<X>` (`DWH.PA_<NAME>_<X>`, `DWH.VW_PA_<NA
 |---|---|---|
 | `JOB_ID` | `NN` (vd 11) | `100 + NN` (vd 111) |
 | `JOB_ID` job chốt tháng trước | `200 + NN` (vd 211) | `300 + NN` (vd 311) |
-| `JOB_ID` job Excel | `13 + NN` (14–27), `NN` = số bảng Excel 1–14; bảng PA App thêm mới lấy số từ 28 | `113 + NN` (114–127) |
+| `JOB_ID` job Excel | `13 + NN` (14–28), `NN` = số bảng Excel 1–15; bảng thêm mới (PA App hoặc Excel) lấy số từ 29 | `113 + NN` (114–128) |
 | `JOB_NAME` | `SDE_PA_<Name>` | `SIL_PA_<Name>` |
 | `STAGE_GROUP` | `SDE` | `SIL` |
 | `JOB_TYPE` | `MASTERDATA`, `DAY` hoặc `MONTH` (xem mục 4) | Giống job SDE đi cặp |
@@ -138,7 +138,7 @@ Giá trị script nạp job đã đặt:
 | Job | `RUN_DAYS_OF_MONTH` | `MAX_RUNS_PER_DAY` | Chạy |
 |---|---|---|---|
 | Job thường, mọi loại (01–13) | NULL | NULL | Mỗi lần trigger |
-| Excel (14–27) | NULL | NULL | Mỗi lần trigger |
+| Excel (14–28) | NULL | NULL | Mỗi lần trigger |
 | Chốt tháng trước (209, 211, 212) | 5 | 1 | 1 lần vào ngày 5 hằng tháng |
 
 `RUN_DAYS_OF_MONTH`: các ngày cách nhau dấu phẩy, `L` = ngày cuối tháng, vd `'1,15,L'`. Khoảng trắng được bỏ qua.
@@ -184,11 +184,13 @@ SELECT TOP 20 * FROM ADF.PA_RUN_REQUEST WHERE JOB_ID IN (11, 111) ORDER BY REQUE
 
 ## 8. Job nguồn Excel
 
-File Excel trên Blob đi chung luồng với PA App: `PA MASTER PIPELINE` → `PA SDE MASTER` → `PA SDE EXCEL JOB` (Blob → STG) → `PA SIL JOB` (merge vào `DWH.PA_EXC_*`). Nạp sẵn 14 cặp job 14–27 / 114–127 bằng `script/03_ADF_PA_Job_Excel_Seed.sql`: `MASTERDATA`, `MAX_RUNS_PER_DAY` = NULL (chạy mỗi lần trigger, đọc lại file gốc mới nhất).
+File Excel trên Blob đi chung luồng với PA App: `PA MASTER PIPELINE` → `PA SDE MASTER` → `PA SDE EXCEL JOB` (Blob → STG) → `PA SIL JOB` (merge vào `DWH.PA_EXC_*`). Nạp sẵn 15 cặp job 14–28 / 114–128 bằng `script/03_ADF_PA_Job_Excel_Seed.sql`: `MASTERDATA`, `MAX_RUNS_PER_DAY` = NULL (xét mỗi lần trigger, chỉ nạp khi file gốc có thay đổi).
 
 ### Khai file: `ADF.PA_JOB` (chỉ job SDE)
 
-Nạp sẵn: job 14–23, 27 lấy file ở `pa-excel/01. MASTER DATA`; job 24, 25, 26 ở `pa-excel/02. RAW DATA`.
+Nạp sẵn: job 14–23, 27 lấy file ở `pa-excel/01. MASTER DATA`; job 24, 25, 26, 28 ở `pa-excel/02. RAW DATA`.
+
+Job 28 (`Chỉ tiêu SOT Tháng 9.xlsx`) chỉ dành cho tháng 9: file không có cột năm, tháng nên bảng cũng không có. Mapping khai đúng tiêu đề `CHỈ TIÊU THÁNG 9`: đưa file tháng khác vào thì job báo lệch tiêu đề, không nạp đè.
 
 | Cột | Ý nghĩa | Ví dụ |
 |---|---|---|
@@ -203,6 +205,37 @@ UPDATE ADF.PA_JOB
 SET    SRC_FILE = N'Tracking Call 2027.xlsx', UPDATED_AT = SYSDATETIME()
 WHERE  JOB_ID IN (25, 26);
 ```
+
+### Chỉ nạp khi file có thay đổi
+
+Mỗi lần chạy, `PA SDE MASTER` lấy giờ sửa cuối (`Last modified` trên Blob) của từng file gốc, **trước** khi copy vào `BACKUP`, rồi so với lần nạp thành công gần nhất của job (`LOADED_FILE_KEY`):
+
+| Trường hợp | Kết quả |
+|---|---|
+| Giờ sửa, đường dẫn và tên file giống lần trước | Bỏ qua: yêu cầu SDE và SIL → `SKIPPED`, STG và DWH giữ nguyên |
+| File được upload đè, hoặc xóa rồi upload lại (kể cả nội dung y hệt) | Nạp |
+| Job đổi `SRC_PATH`, `SRC_FILE` | Nạp |
+| Job SDE, job SIL hoặc mapping cột có `UPDATED_AT` từ `LOADED_AT` trở đi | Nạp |
+| Lần trước SDE hoặc SIL lỗi | Nạp lại ở mỗi lần trigger cho đến khi xong |
+| Job chưa nạp thành công lần nào, hoặc không lấy được giờ sửa | Nạp |
+| `PA MANUAL PIPELINE`, `PA CREATE REQUEST`, yêu cầu tay | Luôn nạp |
+
+| Cột của `ADF.PA_JOB` (chỉ job SDE Excel, hệ thống tự ghi) | Ý nghĩa |
+|---|---|
+| `LOADED_FILE_KEY` | `SRC_PATH/SRC_FILE\|giờ sửa file (UTC)` của lần nạp gần nhất đã merge xong vào DWH |
+| `LOADED_AT` | Lúc bắt đầu lần nạp đó, giờ UTC |
+
+- So sánh khác hay giống, không so mới hơn: đưa lại file cũ cũng tính là thay đổi.
+- File nhiều sheet: file đổi thì mọi job của file đó đều nạp. Mỗi job nhớ riêng, job nào lỗi thì chỉ job đó nạp lại.
+- Copy vào `BACKUP` vẫn làm ở mỗi lần chạy, kể cả khi file không đổi: ngày nào cũng có đủ bản sao.
+- **Sửa cấu hình phải cập nhật `UPDATED_AT`**, nếu không thì file chưa đổi vẫn bị bỏ qua (trừ đổi `SRC_PATH`, `SRC_FILE`).
+- **Tự sửa hoặc xóa dữ liệu trong `DWH.PA_EXC_*`, hoặc sửa proc merge:** hệ thống không biết nên không tự nạp lại. Chạy `PA MANUAL PIPELINE` với `job_id` đó, hoặc buộc nạp lại ở lần trigger sau:
+
+```sql
+UPDATE ADF.PA_JOB SET LOADED_FILE_KEY = NULL WHERE JOB_ID IN (25, 26);
+```
+
+- Tạo lại bảng bằng `PA Excel/script/00a` thì phải chạy tiếp `script/03_ADF_PA_Job_Excel_Seed.sql` (nạp lại job nên xóa luôn `LOADED_FILE_KEY`).
 
 ### Thư mục sao lưu `BACKUP/yyyyMMdd`
 
@@ -222,9 +255,9 @@ Mỗi lần chạy có job Excel, `PA SDE MASTER` copy file ở mỗi `SRC_PATH`
 
 ### Merge vào DWH: luôn theo file
 
-Mỗi lần kéo, job SIL (114–127) gọi proc với `@DeleteMissing = 1`: thêm dòng mới, sửa dòng đổi, xóa mềm (`IsDeleted = 1`) dòng không còn trong file. Dòng có lại trong file thì tự khôi phục. View `DWH.VW_PA_EXC_*` chỉ lấy `IsDeleted = 0`.
+Mỗi lần nạp, job SIL (114–128) gọi proc với `@DeleteMissing = 1`: thêm dòng mới, sửa dòng đổi, xóa mềm (`IsDeleted = 1`) dòng không còn trong file. Dòng có lại trong file thì tự khôi phục. View `DWH.VW_PA_EXC_*` chỉ lấy `IsDeleted = 0`.
 
-Áp dụng toàn bảng cho cả 14 bảng: tháng hoặc ngày không còn trong file cũng bị xóa mềm.
+Áp dụng toàn bảng cho cả 15 bảng: tháng hoặc ngày không còn trong file cũng bị xóa mềm.
 
 - STG 0 dòng: không merge, DWH giữ nguyên.
 - **File phải luôn chứa đủ mọi dữ liệu cần xem trên báo cáo, gồm cả các tháng cũ.** Đưa lên file chỉ có tháng mới thì các tháng cũ bị xóa mềm; đưa lại file đủ thì tự khôi phục ở lần kéo sau.

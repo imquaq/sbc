@@ -1,7 +1,7 @@
 {
     "name": "PA MASTER PIPELINE",
     "properties": {
-        "description": "Pipeline chính PA, trigger gọi đều đặn. Bật Synapse (dùng pipeline CR SYS RESUME SYNAPSE có sẵn) -> mở log ADF.PA_PIPELINE_RUN + tạo yêu cầu chạy theo lịch (requested_by rỗng) -> chạy job SDE -> chạy job SIL -> đóng log. requested_by = PIPELINE:<RunId> (do PA MANUAL PIPELINE truyền): chỉ chạy các yêu cầu tay đó. Chỉ 1 lần chạy tại một thời điểm.",
+        "description": "Pipeline chính PA, trigger gọi đều đặn. Bật Synapse (gọi PA SYS RESUME SYNAPSE, chờ đến khi Online) -> mở log ADF.PA_PIPELINE_RUN + tạo yêu cầu chạy theo lịch (requested_by rỗng) -> chạy job SDE -> chạy job SIL -> đóng log. requested_by = PIPELINE:<RunId> (do PA MANUAL PIPELINE truyền): chỉ chạy các yêu cầu tay đó. Chỉ 1 lần chạy tại một thời điểm.",
         "activities": [
             {
                 "name": "Start_Synapse",
@@ -13,7 +13,7 @@
                 "userProperties": [],
                 "typeProperties": {
                     "pipeline": {
-                        "referenceName": "CR SYS RESUME SYNAPSE",
+                        "referenceName": "PA SYS RESUME SYNAPSE",
                         "type": "PipelineReference"
                     },
                     "waitOnCompletion": true
@@ -428,7 +428,7 @@
                 "userProperties": [],
                 "typeProperties": {
                     "message": {
-                        "value": "@concat('Không bật được Synapse (CR SYS RESUME SYNAPSE): ', activity('Start_Synapse').error.message)",
+                        "value": "@concat('Không bật được Synapse (PA SYS RESUME SYNAPSE): ', activity('Start_Synapse').error.message)",
                         "type": "Expression"
                     },
                     "errorCode": "500"

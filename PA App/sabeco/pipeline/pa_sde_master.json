@@ -1,7 +1,7 @@
 {
     "name": "PA SDE MASTER",
     "properties": {
-        "description": "Lấy yêu cầu SDE PENDING hôm nay (ADF.PA_GET_RUN_JOBS); có job Excel thì với mỗi SRC_PATH (container/thư mục): xóa file cũ trong <container>/BACKUP/yyyyMMdd/<thư mục> (giờ VN) nếu đã có, copy lại các file nằm ngay trong SRC_PATH vào đó (không copy thư mục con); chạy tối đa 4 job song song: SRC_TYPE = EXCEL -> PA SDE EXCEL JOB (đọc file trong thư mục ngày), còn lại -> PA SDE JOB; mỗi container gọi PA SDE EXCEL CLEANUP để BACKUP chỉ giữ 30 thư mục ngày mới nhất.",
+        "description": "Lấy yêu cầu SDE PENDING hôm nay (ADF.PA_GET_RUN_JOBS); có job Excel thì với mỗi SRC_PATH (container/thư mục): xóa file cũ trong <container>/BACKUP/yyyyMMdd/<thư mục> (giờ VN) nếu đã có, copy lại các file nằm ngay trong SRC_PATH vào đó (không copy thư mục con); chạy tối đa 4 job song song: SRC_TYPE = EXCEL -> PA SDE EXCEL JOB (đọc file trong thư mục ngày), còn lại -> PA SDE JOB; mỗi container gọi PA SDE EXCEL CLEANUP để BACKUP chỉ giữ 30 thư mục ngày mới nhất. Trước khi copy, lấy giờ sửa của từng file gốc: job theo lịch có file không đổi từ lần nạp thành công trước (LOADED_FILE_KEY) thì chuyển SKIPPED, không đọc file, không merge; vẫn copy file vào thư mục ngày.",
         "activities": [
             {
                 "name": "Get_Run_Jobs",
@@ -121,6 +121,73 @@
                                 "variableName": "backup_paths",
                                 "value": {
                                     "value": "@concat(first(split(item().SRC_PATH, '/')), '/BACKUP')",
+                                    "type": "Expression"
+                                }
+                            }
+                        },
+                        {
+                            "name": "Get_File_Time",
+                            "type": "GetMetadata",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.00:10:00",
+                                "retry": 1,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "dataset": {
+                                    "referenceName": "PA_EXC_EXCEL",
+                                    "type": "DatasetReference",
+                                    "parameters": {
+                                        "Container": {
+                                            "value": "@first(split(item().SRC_PATH, '/'))",
+                                            "type": "Expression"
+                                        },
+                                        "Folder": {
+                                            "value": "@join(skip(split(item().SRC_PATH, '/'), 1), '/')",
+                                            "type": "Expression"
+                                        },
+                                        "FileName": {
+                                            "value": "@item().SRC_FILE",
+                                            "type": "Expression"
+                                        },
+                                        "SheetName": {
+                                            "value": "@item().SRC_SHEET",
+                                            "type": "Expression"
+                                        },
+                                        "Range": {
+                                            "value": "@item().SRC_START_CELL",
+                                            "type": "Expression"
+                                        }
+                                    }
+                                },
+                                "fieldList": [
+                                    "lastModified"
+                                ],
+                                "storeSettings": {
+                                    "type": "AzureBlobStorageReadSettings"
+                                }
+                            }
+                        },
+                        {
+                            "name": "Add_File_Key",
+                            "type": "AppendVariable",
+                            "dependsOn": [
+                                {
+                                    "activity": "Get_File_Time",
+                                    "dependencyConditions": [
+                                        "Completed"
+                                    ]
+                                }
+                            ],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "variableName": "file_keys",
+                                "value": {
+                                    "value": "@concat(item().SRC_PATH, '/', item().SRC_FILE, '|', string(coalesce(activity('Get_File_Time').output?.lastModified, '')))",
                                     "type": "Expression"
                                 }
                             }
@@ -336,11 +403,11 @@
                 }
             },
             {
-                "name": "ForEach_Job",
-                "type": "ForEach",
+                "name": "Filter_Unchanged",
+                "type": "Filter",
                 "dependsOn": [
                     {
-                        "activity": "ForEach_Excel_Path",
+                        "activity": "ForEach_Excel_File",
                         "dependencyConditions": [
                             "Succeeded"
                         ]
@@ -350,6 +417,110 @@
                 "typeProperties": {
                     "items": {
                         "value": "@activity('Get_Run_Jobs').output.value",
+                        "type": "Expression"
+                    },
+                    "condition": {
+                        "value": "@and(not(equals(item().LOADED_FILE_KEY, '')), contains(variables('file_keys'), item().LOADED_FILE_KEY))",
+                        "type": "Expression"
+                    }
+                }
+            },
+            {
+                "name": "ForEach_Unchanged",
+                "type": "ForEach",
+                "dependsOn": [
+                    {
+                        "activity": "Filter_Unchanged",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@activity('Filter_Unchanged').output.value",
+                        "type": "Expression"
+                    },
+                    "isSequential": false,
+                    "batchCount": 4,
+                    "activities": [
+                        {
+                            "name": "Skip_Request",
+                            "type": "SqlServerStoredProcedure",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.00:10:00",
+                                "retry": 1,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "storedProcedureName": "[ADF].[PA_SKIP_RUN_REQUEST]",
+                                "storedProcedureParameters": {
+                                    "RequestId": {
+                                        "value": {
+                                            "value": "@string(item().REQUEST_ID)",
+                                            "type": "Expression"
+                                        },
+                                        "type": "Int64"
+                                    }
+                                }
+                            },
+                            "linkedServiceName": {
+                                "referenceName": "sbcdwddev",
+                                "type": "LinkedServiceReference"
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "Filter_Job",
+                "type": "Filter",
+                "dependsOn": [
+                    {
+                        "activity": "ForEach_Excel_File",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@activity('Get_Run_Jobs').output.value",
+                        "type": "Expression"
+                    },
+                    "condition": {
+                        "value": "@not(and(not(equals(item().LOADED_FILE_KEY, '')), contains(variables('file_keys'), item().LOADED_FILE_KEY)))",
+                        "type": "Expression"
+                    }
+                }
+            },
+            {
+                "name": "ForEach_Job",
+                "type": "ForEach",
+                "dependsOn": [
+                    {
+                        "activity": "ForEach_Excel_Path",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    },
+                    {
+                        "activity": "Filter_Job",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@activity('Filter_Job').output.value",
                         "type": "Expression"
                     },
                     "isSequential": false,
@@ -416,6 +587,10 @@
                                                 },
                                                 "file_copied": {
                                                     "value": "@not(contains(variables('failed_paths'), item().SRC_PATH))",
+                                                    "type": "Expression"
+                                                },
+                                                "file_key": {
+                                                    "value": "@if(and(contains(concat('<', join(variables('file_keys'), '><'), '>'), concat('<', item().SRC_PATH, '/', item().SRC_FILE, '|')), not(contains(concat('<', join(variables('file_keys'), '><'), '>'), concat(concat('<', item().SRC_PATH, '/', item().SRC_FILE, '|'), '>')))), concat(item().SRC_PATH, '/', item().SRC_FILE, '|', first(split(last(split(concat('<', join(variables('file_keys'), '><'), '>'), concat('<', item().SRC_PATH, '/', item().SRC_FILE, '|'))), '>'))), '')",
                                                     "type": "Expression"
                                                 }
                                             }
@@ -534,6 +709,10 @@
                 "defaultValue": []
             },
             "failed_paths": {
+                "type": "Array",
+                "defaultValue": []
+            },
+            "file_keys": {
                 "type": "Array",
                 "defaultValue": []
             }

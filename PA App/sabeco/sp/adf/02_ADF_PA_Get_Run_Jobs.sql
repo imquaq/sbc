@@ -27,6 +27,9 @@
                       {RunId}    <- @RunId.
                     và (chỉ dùng cho SDE) SRC_TYPE, SRC_PATH, SRC_FILE, SRC_SHEET, SRC_START_CELL,
                     FILE_NO = 1 ở job đầu tiên của mỗi file Excel (nhiều sheet chung 1 file): pipeline dựa vào đó để biết các SRC_PATH cần copy vào thư mục ngày;
+                    LOADED_FILE_KEY (chỉ SDE Excel) = "SRC_PATH/SRC_FILE|giờ sửa file" của lần nạp thành công gần nhất: pipeline so với file gốc
+                      hiện tại, trùng thì bỏ qua job (ADF.PA_SKIP_RUN_REQUEST). Trả về chuỗi rỗng = luôn nạp, khi: chưa nạp lần nào; yêu cầu tay
+                      (REQUEST_TYPE khác SCHEDULE); cấu hình job SDE, SIL hoặc ADF.PA_JOB_COLUMN có UPDATED_AT từ LOADED_AT trở đi;
                     TRANSLATOR = JSON mapping cột cho activity Copy, dựng từ ADF.PA_JOB_COLUMN:
                       EXCEL : ghép theo vị trí cột (EXCEL_COL tính từ cột của SRC_START_CELL);
                       PA_APP: có khai mapping -> ghép SRC_COLUMN (tên cột trả về) với STG_COLUMN; không khai -> ghép theo tên.
@@ -329,6 +332,8 @@ BEGIN
                 THEN ROW_NUMBER() OVER (PARTITION BY j.SRC_TYPE, REPLACE(LTRIM(RTRIM(j.SRC_PATH)) + N'|', N'/|', N'|'), LTRIM(RTRIM(j.SRC_FILE)) ORDER BY j.JOB_ID)
                 ELSE 0 END AS FILE_NO,
            UPPER(LTRIM(RTRIM(j.SRC_START_CELL))) AS SRC_START_CELL,
+           CASE WHEN j.SRC_TYPE = N'EXCEL' AND r.REQUEST_TYPE = N'SCHEDULE' AND c.CFG_AT < j.LOADED_AT
+                THEN ISNULL(j.LOADED_FILE_KEY, N'') ELSE N'' END AS LOADED_FILE_KEY,
            CASE WHEN t.TXT IS NULL THEN N'{"type":"TabularTranslator"}'
                 ELSE N'{"type":"TabularTranslator","mappings":[' + SUBSTRING(t.TXT, 2, LEN(t.TXT)) + N']'
                      + CASE WHEN j.SRC_TYPE = N'EXCEL'
@@ -341,6 +346,14 @@ BEGIN
             ON r.REQUEST_ID = k.REQUEST_ID
     LEFT JOIN #Trans AS t
            ON t.JOB_ID = k.JOB_ID
+    LEFT JOIN (SELECT x.JOB_ID, MAX(x.UPDATED_AT) AS CFG_AT
+               FROM  (SELECT JOB_ID, UPDATED_AT FROM ADF.PA_JOB WHERE STAGE_GROUP = N'SDE'
+                      UNION ALL
+                      SELECT JOB_ID - 100, UPDATED_AT FROM ADF.PA_JOB WHERE STAGE_GROUP = N'SIL'
+                      UNION ALL
+                      SELECT JOB_ID, UPDATED_AT FROM ADF.PA_JOB_COLUMN) AS x
+               GROUP BY x.JOB_ID) AS c
+           ON c.JOB_ID = k.JOB_ID
     WHERE  r.RUN_ID = @RunId
       AND  r.STATUS = N'RUNNING'
     ORDER BY j.JOB_ORDER;

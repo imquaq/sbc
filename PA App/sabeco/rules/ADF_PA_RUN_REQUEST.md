@@ -16,13 +16,14 @@ Cấu hình job: [ADF_PA_JOB.md](ADF_PA_JOB.md)
 | `REQUEST_TYPE` | `SCHEDULE` (tự tạo theo lịch) hoặc `MANUAL` (người tạo tay) |
 | `FROM_DATE`, `TO_DATE` | Khoảng ngày, thay vào token `{FromDate}`, `{ToDate}` của `SRC_QUERY`. Chỉ job `DAY`; job khác để NULL |
 | `CYCLE` | Tháng cần nạp, `yyyyMM`, thay vào token `{Cycle}`. Chỉ job `MONTH`; job khác để NULL |
-| `STATUS` | `PENDING` / `RUNNING` / `DONE` / `FAILED` / `EXPIRED` |
+| `STATUS` | `PENDING` / `RUNNING` / `DONE` / `FAILED` / `SKIPPED` / `EXPIRED` |
 | `IS_ACTIVE_FLG` | 1 = được chạy. Khi còn PENDING, cột này lấy theo trạng thái bật/tắt của job |
 | `RUN_ID` | RunId của pipeline đã nhận yêu cầu |
 | `STARTED_AT`, `FINISHED_AT` | Thời điểm bắt đầu, kết thúc |
 | `MESSAGE` | Thông báo của bước gần nhất: tạo, đang chạy, thành công, lỗi, hết hạn (xem mục 2) |
 | `REQUESTED_BY` | `SCHEDULE`, tên người tạo yêu cầu, hoặc `PIPELINE:<RunId>` nếu do `PA MANUAL PIPELINE` tạo, `REQUEST:<RunId>` nếu do `PA CREATE REQUEST` tạo |
 | `REQUESTED_AT`, `UPDATED_AT` | Thời điểm tạo, sửa |
+| `SRC_FILE_KEY` | Chỉ SDE Excel: `SRC_PATH/SRC_FILE\|giờ sửa file gốc` của file đã nạp vào STG. NULL = không lấy được giờ, hoặc job chưa nạp xong |
 
 Các cột thời điểm (`STARTED_AT`, `FINISHED_AT`, `REQUESTED_AT`, `UPDATED_AT`) lấy `SYSDATETIME()` của Synapse, là **giờ UTC** (giờ VN = +7). Riêng `RUN_DATE` là ngày theo giờ VN.
 
@@ -31,7 +32,9 @@ Các cột thời điểm (`STARTED_AT`, `FINISHED_AT`, `REQUESTED_AT`, `UPDATED
 ```
 PENDING ──(pipeline nhận)──> RUNNING ──(thành công)──> DONE
    │                            ├──────(lỗi)─────────> FAILED
-   │                            └──(quá 30 phút, lần chạy chết)──> FAILED
+   │                            ├──(quá 30 phút, lần chạy chết)──> FAILED
+   │                            └──(job Excel, file không đổi)───> SKIPPED
+   ├──(SIL Excel, SDE đi cặp SKIPPED)────────────────────> SKIPPED
    ├──(FROM_DATE > TO_DATE, job thiếu SRC_QUERY, hoặc job MONTH thiếu CYCLE)──> FAILED
    └──(qua ngày mới mà chưa được chạy)─────────────────> EXPIRED
 ```
@@ -41,6 +44,7 @@ PENDING ──(pipeline nhận)──> RUNNING ──(thành công)──> DONE
 | Dọn | `ADF.PA_PREPARE_RUN_REQUEST` | Đầu mỗi lần chạy: PENDING có `RUN_DATE` trước hôm nay → `EXPIRED` (`Hết hạn: hết ngày run, chưa được chạy`); RUNNING có `STARTED_AT` quá 30 phút → `FAILED` (`RUNNING quá 30 phút...`) |
 | Tạo | `ADF.PA_PREPARE_RUN_REQUEST` | Tạo yêu cầu SCHEDULE cho job đến lịch; đồng bộ `IS_ACTIVE_FLG` của yêu cầu PENDING hôm nay theo job |
 | Nhận | `ADF.PA_GET_RUN_JOBS` | Lấy yêu cầu để chạy, chuyển sang RUNNING (chỉ khi vẫn còn PENDING), ghi `RUN_ID`, `STARTED_AT`; chỉ trả về yêu cầu mang `RUN_ID` của lần chạy đó |
+| Bỏ qua | `ADF.PA_SKIP_RUN_REQUEST` | Job Excel theo lịch mà file gốc không đổi: yêu cầu SDE và yêu cầu SIL đi cặp → `SKIPPED`; thêm 1 dòng `SUCCESS` vào [`ADF.PA_LOG`](ADF_PA_LOG.md). Quy tắc: [`ADF_PA_JOB.md`](ADF_PA_JOB.md) mục 8 |
 | Kết thúc | `ADF.PA_SET_RUN_STATUS` | Ghi DONE hoặc FAILED, `FINISHED_AT`, `MESSAGE`; thêm dòng `SUCCESS` / `ERROR` (nguồn `JOB`) vào [`ADF.PA_LOG`](ADF_PA_LOG.md) |
 
 Nội dung cột `MESSAGE` theo từng bước:
@@ -51,6 +55,7 @@ Nội dung cột `MESSAGE` theo từng bước:
 | Pipeline nhận yêu cầu | RUNNING | `Đang chạy` |
 | SDE thành công | DONE | `Copy xong: <số dòng> dòng vào STG.PA_xxx` |
 | SIL thành công | DONE | `Merge xong: STG <số dòng> dòng -> DWH` |
+| Job Excel, file không đổi | SKIPPED | `Bỏ qua: file không đổi từ lần nạp thành công trước` |
 | SIL, STG rỗng | DONE | `STG rỗng - bỏ qua merge` |
 | Copy / merge / đếm STG lỗi | FAILED | `Lỗi: <nội dung lỗi của activity>` (tối đa 3.900 ký tự) |
 | `PA MANUAL PIPELINE` tạo yêu cầu | PENDING | `Tạo từ PA MANUAL PIPELINE` |

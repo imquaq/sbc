@@ -17,7 +17,7 @@ Bảng này chỉ giữ phần tổng của lần chạy. Trạng thái từng j
 | `REQ_EXPIRED_CNT` | Số yêu cầu PENDING của ngày trước bị chuyển EXPIRED |
 | `REQ_STUCK_CNT` | Số yêu cầu RUNNING quá 30 phút bị chuyển FAILED |
 | `SDE_PICKED_CNT`, `SDE_DONE_CNT`, `SDE_FAILED_CNT` | Số yêu cầu SDE gắn `RUN_ID` này: đã nhận / DONE / FAILED (gồm cả yêu cầu bị FAILED lúc kiểm tra trong `PA_GET_RUN_JOBS`) |
-| `SIL_PICKED_CNT`, `SIL_DONE_CNT`, `SIL_FAILED_CNT` | Tương tự cho SIL |
+| `SIL_PICKED_CNT`, `SIL_DONE_CNT`, `SIL_FAILED_CNT` | Tương tự cho SIL. Yêu cầu `SKIPPED` (file Excel không đổi) không tính vào các cột đếm này, chỉ nêu trong `MESSAGE` |
 | `MESSAGE` | Kết quả hoặc lỗi, xem bảng dưới |
 | `UPDATED_AT` | Lần sửa gần nhất |
 
@@ -43,6 +43,7 @@ Job lỗi làm `PA SDE MASTER` / `PA SIL MASTER` lỗi theo, nên thường cả
 |---|---|---|
 | Đang chạy | RUNNING | `Đang chạy` |
 | Không lỗi | DONE | `Xong: SDE 5/5, SIL 5/5` (DONE / đã nhận) |
+| Không lỗi, có job Excel bỏ qua | DONE | `Xong: SDE 13/13, SIL 13/13, bỏ qua 15 job Excel (file không đổi)` |
 | Pipeline lỗi | FAILED | `Lỗi SDE: <lỗi activity>`, `Lỗi SIL: ...`, `Lỗi PREPARE: ...`; nhiều lỗi nối bằng ` \| ` |
 | Pipeline không lỗi nhưng có yêu cầu FAILED (vd FROM_DATE > TO_DATE, thiếu SRC_QUERY) | FAILED | `Lỗi: có N yêu cầu FAILED - xem ADF.PA_RUN_REQUEST theo RUN_ID` |
 | Lần chạy bị chết giữa chừng | FAILED | `Lỗi: RUNNING quá 30 phút, lần chạy bị dừng giữa chừng - xem RUN_ID trên ADF Monitor` |

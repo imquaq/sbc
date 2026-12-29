@@ -6,6 +6,9 @@
    Log            : LOG_SOURCE = JOB, SOURCE_NAME = JOB_NAME; DONE -> SUCCESS, FAILED -> ERROR.
                     Job đã có dòng cùng loại trong RUN_ID này (activity gọi lại proc) thì không ghi thêm.
                     Ghi log lỗi thì bỏ qua, trạng thái yêu cầu vẫn được cập nhật.
+   File Excel     : job SIL DONE -> chép SRC_FILE_KEY của yêu cầu SDE đi cặp (JOB_ID - 100, DONE, cùng RUN_ID) vào
+                    ADF.PA_JOB.LOADED_FILE_KEY của job SDE; LOADED_AT = STARTED_AT của yêu cầu SDE (lúc đọc cấu hình).
+                    Không đụng UPDATED_AT. Chỉ lưu khi đã merge xong: SDE hoặc SIL lỗi thì lần sau vẫn nạp lại.
    ===================================================================== */
 IF OBJECT_ID(N'ADF.PA_SET_RUN_STATUS', N'P') IS NOT NULL
     DROP PROCEDURE ADF.PA_SET_RUN_STATUS;
@@ -15,7 +18,8 @@ CREATE PROC ADF.PA_SET_RUN_STATUS @RequestId [BIGINT], @Status [NVARCHAR](20), @
 BEGIN
     SET NOCOUNT ON;
 
-    DECLARE @LogType NVARCHAR(20);
+    DECLARE @LogType      NVARCHAR(20);
+    DECLARE @SdeRequestId BIGINT;
 
     IF @Status NOT IN (N'DONE', N'FAILED')
         THROW 50010, N'@Status chỉ nhận DONE hoặc FAILED.', 1;
@@ -26,6 +30,31 @@ BEGIN
            MESSAGE       = NULLIF(LEFT(@Message, 4000), N''),
            UPDATED_AT    = SYSDATETIME()
     WHERE  REQUEST_ID = @RequestId;
+
+    IF @Status = N'DONE'
+    BEGIN
+        BEGIN TRY
+            SET @SdeRequestId = (SELECT MAX(d.REQUEST_ID)
+                                 FROM   ADF.PA_RUN_REQUEST AS d, ADF.PA_RUN_REQUEST AS r
+                                 WHERE  r.REQUEST_ID = @RequestId
+                                   AND  d.JOB_ID = r.JOB_ID - 100
+                                   AND  d.RUN_ID = r.RUN_ID
+                                   AND  d.STATUS = N'DONE'
+                                   AND  d.SRC_FILE_KEY IS NOT NULL);
+
+            UPDATE ADF.PA_JOB
+            SET    LOADED_FILE_KEY = d.SRC_FILE_KEY,
+                   LOADED_AT       = d.STARTED_AT
+            FROM   ADF.PA_RUN_REQUEST AS d
+            WHERE  ADF.PA_JOB.JOB_ID = d.JOB_ID
+              AND  ADF.PA_JOB.SRC_TYPE = N'EXCEL'
+              AND  d.REQUEST_ID = @SdeRequestId;
+        END TRY
+        BEGIN CATCH
+            -- không lưu được thì lần sau nạp lại file, không ảnh hưởng dữ liệu
+            SET @LogType = NULL;
+        END CATCH
+    END
 
     BEGIN TRY
         SET @LogType = CASE WHEN @Status = N'DONE' THEN N'SUCCESS' ELSE N'ERROR' END;

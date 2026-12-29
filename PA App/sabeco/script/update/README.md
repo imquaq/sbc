@@ -1,0 +1,17 @@
+# Nâng cấp Synapse đã cài và đã có dữ liệu
+
+- **Cài mới:** không chạy file nào trong thư mục này, các file `script/00a`–`03` luôn là bản mới nhất.
+- **Đã có dữ liệu:** không chạy lại `script/00a` (xóa hết dữ liệu). Chạy các file dưới đây theo thứ tự trong bảng; chạy lại cũng không sao (file ghi "tạo bảng" thì chạy lại sẽ xóa và tạo lại đúng bảng đó, phải nạp lại từ file Excel).
+- Trước khi chạy: tắt 2 trigger `TR_PA_DAILY_00`, `TR_PA_DAILY_30`, chờ mọi pipeline PA chạy xong. Xong hết mới bật lại.
+
+| File | Nội dung | Cần nạp lại dữ liệu |
+|---|---|---|
+| `20261229_ADF_PA_JOB_RUN_REQUEST_file_key.sql` | Chỉ nạp Excel khi file thay đổi: thêm cột `LOADED_FILE_KEY`, `LOADED_AT` vào `ADF.PA_JOB`, `SRC_FILE_KEY` vào `ADF.PA_RUN_REQUEST` | Không |
+| `20261229_PA_EXC_ShareOfTableTarget.sql` | Thêm chỉ tiêu SOT tháng 9: tạo bảng `STG.PA_EXC_SHARE_OF_TABLE_TARGET_FS`, `DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F`, proc merge, view, job 28 / 128 và mapping. Không đụng bảng và job khác, không cần sửa pipeline | Chạy job 28 |
+
+## Các bước cho bản 2026-12-29 (chỉ nạp khi file thay đổi)
+
+1. Chạy `20261229_ADF_PA_JOB_RUN_REQUEST_file_key.sql`.
+2. Chạy lại `script/00b_Create_Procs.sql` (chỉ tạo lại proc, không ảnh hưởng dữ liệu). Phải chạy **sau** bước 1.
+3. Trên ADF dán lại `pa_sde_excel_job.json` **trước**, rồi `pa_sde_master.json`, Publish. Pipeline cũ vẫn chạy được với proc mới, nhưng chưa bỏ qua file nào.
+4. Chạy `PA MASTER PIPELINE` 2 lần bằng Trigger now: lần 1 nạp đủ các job Excel, lần 2 mọi job Excel phải là `SKIPPED` (nếu không ai sửa file giữa 2 lần).
