@@ -7,7 +7,7 @@
 | File | Nội dung | Cần nạp lại dữ liệu |
 |---|---|---|
 | `20261229_ADF_PA_JOB_RUN_REQUEST_file_key.sql` | Chỉ nạp Excel khi file thay đổi: thêm cột `LOADED_FILE_KEY`, `LOADED_AT` vào `ADF.PA_JOB`, `SRC_FILE_KEY` vào `ADF.PA_RUN_REQUEST` | Không |
-| `20261229_PA_EXC_ShareOfTableTarget.sql` | Thêm chỉ tiêu SOT tháng 9: tạo bảng `STG.PA_EXC_SHARE_OF_TABLE_TARGET_FS`, `DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F`, proc merge, view, job 28 / 128 và mapping. Không đụng bảng và job khác, không cần sửa pipeline | Chạy job 28 |
+| `20261229_PA_EXC_ShareOfTableTarget_M09.sql` | Thêm chỉ tiêu SOT tháng 9: tạo bảng `STG.PA_EXC_SHARE_OF_TABLE_TARGET_M09_FS`, `DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F`, proc merge, view, job 28 / 128 và mapping. Nếu đã chạy bản trước (tên không có `_M09`) thì tự xóa bảng, proc, view, job tên cũ. Không đụng bảng và job khác, không cần sửa pipeline | Chạy job 28 |
 
 ## Các bước cho bản 2026-12-29 (chỉ nạp khi file thay đổi)
 

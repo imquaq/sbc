@@ -3,7 +3,7 @@
 ## Sơ đồ
 
 ```
-TR_PA_DAILY_00 (8:00, 11:00, 14:00, 16:00, 19:00), TR_PA_DAILY_30 (4:30, 17:30, 21:30), giờ VN
+TR_PA_DAILY_00 (8:10, 11:10, 14:10, 16:10, 19:10), TR_PA_DAILY_30 (4:30, 17:30, 21:30), giờ VN
 └── PA MASTER PIPELINE (concurrency = 1)
     ├── Start_Synapse       : gọi pipeline PA SYS RESUME SYNAPSE  -> bật Synapse nếu đang tạm dừng, chờ đến khi Online
     │                         (lỗi -> Fail_Start_Synapse, không chạy bước nào khác)
@@ -66,14 +66,14 @@ Synapse không bật được thì không ghi được log (chỉ xem trên ADF 
 | `pa_master_pipeline.json` | `PA MASTER PIPELINE` (tham số `requested_by`, mặc định rỗng = chạy theo lịch) |
 | `pa_manual_pipeline.json` | `PA MANUAL PIPELINE` (chạy tay 1 hoặc nhiều job, không gắn trigger) |
 | `pa_create_request.json` | `PA CREATE REQUEST` (chỉ tạo yêu cầu, lịch tự chạy, không gắn trigger) |
-| `pa_sys_resume_synapse.json` | `PA SYS RESUME SYNAPSE` (bật Synapse, chờ đến khi `Online`, tối đa 30 phút; tham số `subscriptions`, `resourceGroups`, `servers`, `databases` mặc định trỏ tới `dwhdev`) |
+| `pa_sys_resume_synapse.json` | `PA SYS RESUME SYNAPSE` (bật Synapse, chờ đến khi `Online`, quá 15 phút thì báo lỗi; tham số `subscriptions`, `resourceGroups`, `servers`, `databases` mặc định trỏ tới `dwhdev`) |
 | `pa_sde_master.json` | `PA SDE MASTER` |
 | `pa_sde_job.json` | `PA SDE JOB` |
 | `pa_sde_excel_job.json` | `PA SDE EXCEL JOB` |
 | `pa_sde_excel_cleanup.json` | `PA SDE EXCEL CLEANUP` (tham số `src_path`, `keep_folders` mặc định 30) |
 | `pa_sil_master.json` | `PA SIL MASTER` |
 | `pa_sil_job.json` | `PA SIL JOB` |
-| `tr_pa_daily_00.json` | `TR_PA_DAILY_00`: 8:00, 11:00, 14:00, 16:00, 19:00 (tạo ở trạng thái Stopped) |
+| `tr_pa_daily_00.json` | `TR_PA_DAILY_00`: 8:10, 11:10, 14:10, 16:10, 19:10, lùi 10 phút để tránh giờ tạm dừng Synapse (tạo ở trạng thái Stopped) |
 | `tr_pa_daily_30.json` | `TR_PA_DAILY_30`: 4:30, 17:30, 21:30 (tạo ở trạng thái Stopped) |
 
 ## Cần có sẵn trên ADF
@@ -101,7 +101,7 @@ Trừ `PA_EXC_EXCEL`, `PA_EXC_FOLDER`, các đối tượng này đã có trên 
 
 - `RUN_ID` của mọi yêu cầu trong một lần chạy là RunId của `PA MASTER PIPELINE`. Tra lỗi trên ADF Monitor theo RunId này.
 - `PA MASTER PIPELINE` có `concurrency = 1`: lần chạy sau chờ lần trước xong mới chạy, để không ghi đè bảng STG.
-  Lần chạy kéo dài sang giờ trigger kế tiếp thì lần sau xếp hàng chờ. Lịch đặt trước giờ refresh Power BI 1 giờ: chạy quá 1 giờ thì báo cáo lấy số cũ.
+  Lần chạy kéo dài sang giờ trigger kế tiếp thì lần sau xếp hàng chờ. Lịch đặt trước giờ refresh Power BI 50 phút (`TR_PA_DAILY_00`) hoặc 1 giờ (`TR_PA_DAILY_30`): chạy quá thời gian đó thì báo cáo lấy số cũ.
 - `PA SYS RESUME SYNAPSE` kiểm tra lại trạng thái mỗi 30 giây đến khi `Online` rồi mới cho chạy bước tiếp, kể cả khi Synapse đang `Pausing` hoặc `Resuming`. Không dùng `CR SYS RESUME SYNAPSE` vì pipeline đó không chờ trong 2 trạng thái này và gọi API `2014-04-01` đã hết hạn hỗ trợ (30/06/2026).
   Đổi sang môi trường khác thì sửa giá trị mặc định của 4 tham số.
 - PA chỉ **bật** Synapse, không tạm dừng sau khi chạy (muốn giảm chi phí giữa các lần chạy thì đặt lịch tạm dừng riêng).

@@ -1,7 +1,7 @@
 /* =====================================================================
    Chỉ tiêu % Share of Table (SOT) tháng 9 của từng outlet
    Nguồn           : file Excel "02. RAW DATA\Chỉ tiêu SOT Tháng 9.xlsx", sheet "Chỉ tiêu SOT", dòng tiêu đề A3
-   Bảng            : STG.PA_EXC_SHARE_OF_TABLE_TARGET_FS  ->  DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F
+   Bảng            : STG.PA_EXC_SHARE_OF_TABLE_TARGET_M09_FS  ->  DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F
    Tên cột         : tiếng Anh PascalCase; comment cuối dòng là tiêu đề cột trong Excel (dùng khi map ở ADF).
    STG             : mọi cột NVARCHAR, nhận nguyên giá trị đọc từ Excel; ép kiểu (TRY_CAST,
                      "#N/A" / chuỗi rỗng -> NULL) làm ở bước merge STG -> DWH.
@@ -18,10 +18,10 @@ IF SCHEMA_ID(N'DWH') IS NULL EXEC (N'CREATE SCHEMA DWH');
 GO
 
 /* ---------- Bảng staging (nạp lại mỗi lần chạy, TRUNCATE trước khi copy) ---------- */
-IF OBJECT_ID(N'STG.PA_EXC_SHARE_OF_TABLE_TARGET_FS') IS NOT NULL
-    DROP TABLE STG.PA_EXC_SHARE_OF_TABLE_TARGET_FS;
+IF OBJECT_ID(N'STG.PA_EXC_SHARE_OF_TABLE_TARGET_M09_FS') IS NOT NULL
+    DROP TABLE STG.PA_EXC_SHARE_OF_TABLE_TARGET_M09_FS;
 GO
-CREATE TABLE STG.PA_EXC_SHARE_OF_TABLE_TARGET_FS
+CREATE TABLE STG.PA_EXC_SHARE_OF_TABLE_TARGET_M09_FS
 (
     SalesArea               NVARCHAR(100)   NULL,      -- [Sales Area]
     PASCode                 NVARCHAR(50)    NULL,      -- [PAS Code]
@@ -36,10 +36,10 @@ WITH ( DISTRIBUTION = ROUND_ROBIN, HEAP );
 GO
 
 /* ---------- Bảng đích (có rồi thì xóa và tạo lại -> mất dữ liệu) ---------- */
-IF OBJECT_ID(N'DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F') IS NOT NULL
-    DROP TABLE DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F;
+IF OBJECT_ID(N'DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F') IS NOT NULL
+    DROP TABLE DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F;
 GO
-CREATE TABLE DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F
+CREATE TABLE DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F
 (
     SalesArea               NVARCHAR(100)   NULL,      -- [Sales Area]
     PASCode                 NVARCHAR(50)    NULL,      -- [PAS Code]

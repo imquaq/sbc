@@ -126,7 +126,7 @@ Lưu ý:
 
 ## 5. Lịch chạy: `RUN_DAYS_OF_MONTH`, `MAX_RUNS_PER_DAY`
 
-ADF có **2 trigger** (`TR_PA_DAILY_00`, `TR_PA_DAILY_30`) chạy pipeline 8 lần / ngày: 4:30, 8:00, 11:00, 14:00, 16:00, 17:30, 19:00, 21:30 (giờ VN). Mỗi lần chạy, proc `ADF.PA_PREPARE_RUN_REQUEST` tạo yêu cầu cho job đến lịch, khi **đủ cả 4 điều kiện**:
+ADF có **2 trigger** (`TR_PA_DAILY_00`, `TR_PA_DAILY_30`) chạy pipeline 8 lần / ngày: 4:30, 8:10, 11:10, 14:10, 16:10, 17:30, 19:10, 21:30 (giờ VN). Mỗi lần chạy, proc `ADF.PA_PREPARE_RUN_REQUEST` tạo yêu cầu cho job đến lịch, khi **đủ cả 4 điều kiện**:
 
 1. Job đang bật (`IS_ACTIVE_FLG = 1`).
 2. Hôm nay nằm trong `RUN_DAYS_OF_MONTH`. NULL = mọi ngày.

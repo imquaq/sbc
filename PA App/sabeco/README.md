@@ -124,13 +124,13 @@ Không chạy lại `script/00a` (xóa hết dữ liệu). Làm theo [script/upd
 
 ## 3. Pipeline chạy thế nào
 
-Trigger gọi `PA MASTER PIPELINE` **8 lần mỗi ngày**, trước giờ refresh Power BI 1 giờ (giờ Việt Nam):
+Trigger gọi `PA MASTER PIPELINE` **8 lần mỗi ngày**, trước giờ refresh Power BI 50 phút đến 1 giờ (giờ Việt Nam):
 
 | Power BI refresh | 5:30 | 9:00 | 12:00 | 15:00 | 17:00 | 18:30 | 20:00 | 22:30 |
 |---|---|---|---|---|---|---|---|---|
-| **Pipeline chạy** | 4:30 | 8:00 | 11:00 | 14:00 | 16:00 | 17:30 | 19:00 | 21:30 |
+| **Pipeline chạy** | 4:30 | 8:10 | 11:10 | 14:10 | 16:10 | 17:30 | 19:10 | 21:30 |
 
-`TR_PA_DAILY_00` chạy các giờ phút 00, `TR_PA_DAILY_30` chạy các giờ phút 30. Dữ liệu phát sinh sau 21:30 được nạp ở lần 4:30 hôm sau. Mỗi lần chạy:
+`TR_PA_DAILY_00` chạy các giờ phút 10 (lùi 10 phút để tránh giờ tạm dừng Synapse), `TR_PA_DAILY_30` chạy các giờ phút 30. Dữ liệu phát sinh sau 21:30 được nạp ở lần 4:30 hôm sau. Mỗi lần chạy:
 
 1. Bật Synapse nếu đang tạm dừng.
 2. Proc `ADF.PA_PREPARE_RUN_REQUEST`: mở log; yêu cầu PENDING của ngày trước → EXPIRED; yêu cầu RUNNING quá 30 phút → FAILED; tạo yêu cầu cho job đến lịch.
@@ -139,7 +139,7 @@ Trigger gọi `PA MASTER PIPELINE` **8 lần mỗi ngày**, trước giờ refre
 4. **SIL**: với mỗi job SDE vừa DONE trong lần chạy này, merge STG → DWH bằng job SIL đi cặp (STG rỗng thì bỏ qua).
 5. Đóng log, báo lỗi nếu có bước lỗi. Kết quả từng job, trùng khóa và lỗi nằm ở `ADF.PA_LOG`.
 
-Chỉ 1 lần chạy tại một thời điểm; lần chạy kéo dài sang giờ kế tiếp thì lần sau xếp hàng chờ. Lần chạy lâu hơn 1 giờ thì Power BI refresh lấy số cũ.
+Chỉ 1 lần chạy tại một thời điểm; lần chạy kéo dài sang giờ kế tiếp thì lần sau xếp hàng chờ. Lần chạy lâu hơn 50 phút (lần phút 10) hoặc 1 giờ (lần phút 30) thì Power BI refresh lấy số cũ.
 
 **Lịch mặc định sau khi cài:**
 

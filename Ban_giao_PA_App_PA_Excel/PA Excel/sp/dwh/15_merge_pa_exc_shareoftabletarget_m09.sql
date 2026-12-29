@@ -1,5 +1,5 @@
 /* =====================================================================
-   Đồng bộ STG.PA_EXC_SHARE_OF_TABLE_TARGET_FS -> DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F
+   Đồng bộ STG.PA_EXC_SHARE_OF_TABLE_TARGET_M09_FS -> DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F
    Nguồn STG       : ADF copy file Excel "02. RAW DATA\Chỉ tiêu SOT Tháng 9.xlsx", sheet "Chỉ tiêu SOT"; cột ghép theo ADF.PA_JOB_COLUMN, dòng tiêu đề đã được ADF.PA_CHECK_EXCEL_HEADER kiểm tra và xóa.
    Khóa            : OutletCode
    Kiểm tra        : STG không còn dòng tiêu đề; khóa không trống; mọi giá trị đổi được kiểu.
@@ -10,10 +10,10 @@
    ===================================================================== */
 IF SCHEMA_ID(N'ADF') IS NULL EXEC (N'CREATE SCHEMA ADF');
 GO
-IF OBJECT_ID(N'ADF.MERGE_PA_EXC_SHARE_OF_TABLE_TARGET', N'P') IS NOT NULL
-    DROP PROCEDURE ADF.MERGE_PA_EXC_SHARE_OF_TABLE_TARGET;
+IF OBJECT_ID(N'ADF.MERGE_PA_EXC_SHARE_OF_TABLE_TARGET_M09', N'P') IS NOT NULL
+    DROP PROCEDURE ADF.MERGE_PA_EXC_SHARE_OF_TABLE_TARGET_M09;
 GO
-CREATE PROC ADF.MERGE_PA_EXC_SHARE_OF_TABLE_TARGET @PipelineRunId [NVARCHAR](100), @DeleteMissing [INT] AS
+CREATE PROC ADF.MERGE_PA_EXC_SHARE_OF_TABLE_TARGET_M09 @PipelineRunId [NVARCHAR](100), @DeleteMissing [INT] AS
 BEGIN
     SET NOCOUNT ON;
 
@@ -35,7 +35,7 @@ BEGIN
         SET @Step = N'Kiểm tra dòng tiêu đề';
 
         /* PA SDE EXCEL JOB đã so tiêu đề và xóa dòng tiêu đề (ADF.PA_CHECK_EXCEL_HEADER); còn dòng tiêu đề = chưa qua bước đó */
-        SET @HdrRows = (SELECT COUNT_BIG(*) FROM STG.PA_EXC_SHARE_OF_TABLE_TARGET_FS AS s WHERE LEFT(REPLACE(REPLACE(REPLACE(REPLACE(s.PASCode, NCHAR(13), N''), NCHAR(10), N''), NCHAR(160), N''), N' ', N''), 7) = N'PASCode' AND s.PASCode IS NOT NULL AND LEFT(REPLACE(REPLACE(REPLACE(REPLACE(s.OutletCode, NCHAR(13), N''), NCHAR(10), N''), NCHAR(160), N''), N' ', N''), 10) = N'OutletCode' AND s.OutletCode IS NOT NULL);
+        SET @HdrRows = (SELECT COUNT_BIG(*) FROM STG.PA_EXC_SHARE_OF_TABLE_TARGET_M09_FS AS s WHERE LEFT(REPLACE(REPLACE(REPLACE(REPLACE(s.PASCode, NCHAR(13), N''), NCHAR(10), N''), NCHAR(160), N''), N' ', N''), 7) = N'PASCode' AND s.PASCode IS NOT NULL AND LEFT(REPLACE(REPLACE(REPLACE(REPLACE(s.OutletCode, NCHAR(13), N''), NCHAR(10), N''), NCHAR(160), N''), N' ', N''), 10) = N'OutletCode' AND s.OutletCode IS NOT NULL);
 
         IF @HdrRows > 0
         BEGIN
@@ -58,7 +58,7 @@ BEGIN
                CASE WHEN s.OutletCode LIKE N'#N/A%' OR s.OutletCode IN (N'#REF!', N'#VALUE!', N'#NAME?', N'#DIV/0!') THEN NULL ELSE NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE(s.OutletCode, NCHAR(160), N' '), NCHAR(13) + NCHAR(10), NCHAR(10)), NCHAR(9), N' '))), N'') END AS OutletCode,
                CASE WHEN s.OutletName LIKE N'#N/A%' OR s.OutletName IN (N'#REF!', N'#VALUE!', N'#NAME?', N'#DIV/0!') THEN NULL ELSE NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE(s.OutletName, NCHAR(160), N' '), NCHAR(13) + NCHAR(10), NCHAR(10)), NCHAR(9), N' '))), N'') END AS OutletName,
                CASE WHEN s.Target LIKE N'#N/A%' OR s.Target IN (N'#REF!', N'#VALUE!', N'#NAME?', N'#DIV/0!') THEN NULL ELSE NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE(s.Target, NCHAR(160), N' '), NCHAR(13) + NCHAR(10), NCHAR(10)), NCHAR(9), N' '))), N'') END AS Target
-        FROM   STG.PA_EXC_SHARE_OF_TABLE_TARGET_FS AS s
+        FROM   STG.PA_EXC_SHARE_OF_TABLE_TARGET_M09_FS AS s
         WHERE  (COALESCE(LTRIM(RTRIM(s.SalesArea)), N'') <> N''
                 OR COALESCE(LTRIM(RTRIM(s.PASCode)), N'') <> N''
                 OR COALESCE(LTRIM(RTRIM(s.PASName)), N'') <> N''
@@ -116,12 +116,12 @@ BEGIN
 
         SET @SrcRows = (SELECT COUNT_BIG(*) FROM #Src);
         SET @DupRows = @StgRows - @SrcRows;
-        SET @NewRows = (SELECT COUNT_BIG(*) FROM #Src AS s WHERE NOT EXISTS (SELECT 1 FROM DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F AS t WHERE t.OutletCode = s.OutletCode));
+        SET @NewRows = (SELECT COUNT_BIG(*) FROM #Src AS s WHERE NOT EXISTS (SELECT 1 FROM DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F AS t WHERE t.OutletCode = s.OutletCode));
 
         IF @DupRows > 0 AND OBJECT_ID(N'ADF.PA_WRITE_LOG') IS NOT NULL
         BEGIN
             SET @Msg = N'Trùng khóa: dư ' + CAST(@DupRows AS NVARCHAR(20)) + N' dòng trên ' + CAST(@StgRows AS NVARCHAR(20)) + N' dòng - mỗi khóa giữ 1 dòng';
-            EXEC ADF.PA_WRITE_LOG @PipelineRunId, N'MERGE', N'MERGE_PA_EXC_SHARE_OF_TABLE_TARGET', N'DUPLICATE', @Step, @StgRows, NULL, @DupRows, NULL, @Msg;
+            EXEC ADF.PA_WRITE_LOG @PipelineRunId, N'MERGE', N'MERGE_PA_EXC_SHARE_OF_TABLE_TARGET_M09', N'DUPLICATE', @Step, @StgRows, NULL, @DupRows, NULL, @Msg;
         END
 
         BEGIN TRAN;
@@ -129,7 +129,7 @@ BEGIN
         SET @Step = N'UPDATE DWH';
 
         /* Chỉ cập nhật dòng có thay đổi, hoặc từng bị xóa mềm nay xuất hiện lại */
-        UPDATE DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F
+        UPDATE DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F
         SET    SalesArea = s.SalesArea,
                PASCode = s.PASCode,
                PASName = s.PASName,
@@ -141,35 +141,35 @@ BEGIN
                DeletedAt = NULL,
                UpdatedAt = @Now
         FROM   #Src AS s
-        WHERE  DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.OutletCode = s.OutletCode
-          AND (   DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.IsDeleted = 1
-               OR DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.SalesArea <> s.SalesArea OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.SalesArea IS NULL AND s.SalesArea IS NOT NULL) OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.SalesArea IS NOT NULL AND s.SalesArea IS NULL)
-               OR DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.PASCode <> s.PASCode OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.PASCode IS NULL AND s.PASCode IS NOT NULL) OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.PASCode IS NOT NULL AND s.PASCode IS NULL)
-               OR DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.PASName <> s.PASName OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.PASName IS NULL AND s.PASName IS NOT NULL) OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.PASName IS NOT NULL AND s.PASName IS NULL)
-               OR DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.PALCode <> s.PALCode OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.PALCode IS NULL AND s.PALCode IS NOT NULL) OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.PALCode IS NOT NULL AND s.PALCode IS NULL)
-               OR DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.PALName <> s.PALName OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.PALName IS NULL AND s.PALName IS NOT NULL) OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.PALName IS NOT NULL AND s.PALName IS NULL)
-               OR DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.OutletName <> s.OutletName OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.OutletName IS NULL AND s.OutletName IS NOT NULL) OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.OutletName IS NOT NULL AND s.OutletName IS NULL)
-               OR DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.Target <> s.Target OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.Target IS NULL AND s.Target IS NOT NULL) OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.Target IS NOT NULL AND s.Target IS NULL) );
+        WHERE  DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.OutletCode = s.OutletCode
+          AND (   DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.IsDeleted = 1
+               OR DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.SalesArea <> s.SalesArea OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.SalesArea IS NULL AND s.SalesArea IS NOT NULL) OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.SalesArea IS NOT NULL AND s.SalesArea IS NULL)
+               OR DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.PASCode <> s.PASCode OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.PASCode IS NULL AND s.PASCode IS NOT NULL) OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.PASCode IS NOT NULL AND s.PASCode IS NULL)
+               OR DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.PASName <> s.PASName OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.PASName IS NULL AND s.PASName IS NOT NULL) OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.PASName IS NOT NULL AND s.PASName IS NULL)
+               OR DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.PALCode <> s.PALCode OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.PALCode IS NULL AND s.PALCode IS NOT NULL) OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.PALCode IS NOT NULL AND s.PALCode IS NULL)
+               OR DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.PALName <> s.PALName OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.PALName IS NULL AND s.PALName IS NOT NULL) OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.PALName IS NOT NULL AND s.PALName IS NULL)
+               OR DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.OutletName <> s.OutletName OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.OutletName IS NULL AND s.OutletName IS NOT NULL) OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.OutletName IS NOT NULL AND s.OutletName IS NULL)
+               OR DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.Target <> s.Target OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.Target IS NULL AND s.Target IS NOT NULL) OR (DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.Target IS NOT NULL AND s.Target IS NULL) );
 
         IF @DeleteMissing = 1
         BEGIN
             SET @Step = N'Xóa mềm ở DWH';
 
-            UPDATE DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F
+            UPDATE DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F
             SET    IsDeleted = 1,
                    DeletedAt = @Now,
                    UpdatedAt = @Now
             WHERE  IsDeleted = 0
-              AND  NOT EXISTS (SELECT 1 FROM #Src AS s WHERE s.OutletCode = DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F.OutletCode);
+              AND  NOT EXISTS (SELECT 1 FROM #Src AS s WHERE s.OutletCode = DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F.OutletCode);
         END
 
         SET @Step = N'INSERT vào DWH';
 
-        INSERT INTO DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F
+        INSERT INTO DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F
               (SalesArea, PASCode, PASName, PALCode, PALName, OutletCode, OutletName, Target, IsDeleted, CreatedAt, UpdatedAt, DeletedAt)
         SELECT s.SalesArea, s.PASCode, s.PASName, s.PALCode, s.PALName, s.OutletCode, s.OutletName, s.Target, 0, @Now, @Now, NULL
         FROM   #Src AS s
-        WHERE  NOT EXISTS (SELECT 1 FROM DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F AS t WHERE t.OutletCode = s.OutletCode);
+        WHERE  NOT EXISTS (SELECT 1 FROM DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F AS t WHERE t.OutletCode = s.OutletCode);
 
         COMMIT TRAN;
 
@@ -177,18 +177,18 @@ BEGIN
         DROP TABLE #Src;
 
         /* Kết quả, xem ở output của activity Run_Merge */
-        SELECT N'DWH.PA_EXC_SHARE_OF_TABLE_TARGET_F' AS TableName, @StgRows AS ExcelRows, @DupRows AS DupRows, @NewRows AS NewRows;
+        SELECT N'DWH.PA_EXC_SHARE_OF_TABLE_TARGET_M09_F' AS TableName, @StgRows AS ExcelRows, @DupRows AS DupRows, @NewRows AS NewRows;
     END TRY
     BEGIN CATCH
         -- Synapse: phải ROLLBACK trước khi đọc ERROR_MESSAGE()
         IF @@TRANCOUNT > 0
             ROLLBACK TRAN;
 
-        SET @Msg     = LEFT(N'MERGE_PA_EXC_SHARE_OF_TABLE_TARGET - ' + ISNULL(@Step, N'') + N': ' + ISNULL(ERROR_MESSAGE(), N'Lỗi không xác định'), 2048);
+        SET @Msg     = LEFT(N'MERGE_PA_EXC_SHARE_OF_TABLE_TARGET_M09 - ' + ISNULL(@Step, N'') + N': ' + ISNULL(ERROR_MESSAGE(), N'Lỗi không xác định'), 2048);
         SET @ErrCode = ERROR_NUMBER();
 
         IF OBJECT_ID(N'ADF.PA_WRITE_LOG') IS NOT NULL
-            EXEC ADF.PA_WRITE_LOG @PipelineRunId, N'MERGE', N'MERGE_PA_EXC_SHARE_OF_TABLE_TARGET', N'ERROR', @Step, @StgRows, NULL, @DupRows, @ErrCode, @Msg;
+            EXEC ADF.PA_WRITE_LOG @PipelineRunId, N'MERGE', N'MERGE_PA_EXC_SHARE_OF_TABLE_TARGET_M09', N'ERROR', @Step, @StgRows, NULL, @DupRows, @ErrCode, @Msg;
 
         THROW 50000, @Msg, 1;
     END CATCH

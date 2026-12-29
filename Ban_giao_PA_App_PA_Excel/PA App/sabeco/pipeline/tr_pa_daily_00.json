@@ -1,7 +1,7 @@
 {
     "name": "TR_PA_DAILY_00",
     "properties": {
-        "description": "Chạy PA MASTER PIPELINE lúc 08:00, 11:00, 14:00, 16:00, 19:00 (giờ Việt Nam), trước lịch refresh Power BI 1 giờ. Đi cùng TR_PA_DAILY_30.",
+        "description": "Chạy PA MASTER PIPELINE lúc 08:10, 11:10, 14:10, 16:10, 19:10 (giờ Việt Nam), trước lịch refresh Power BI 50 phút, lùi 10 phút để tránh giờ tạm dừng Synapse. Đi cùng TR_PA_DAILY_30.",
         "annotations": [],
         "runtimeState": "Stopped",
         "pipelines": [
@@ -24,7 +24,7 @@
                 "timeZone": "SE Asia Standard Time",
                 "schedule": {
                     "minutes": [
-                        0
+                        10
                     ],
                     "hours": [
                         8,

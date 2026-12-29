@@ -1,7 +1,7 @@
 {
     "name": "PA SYS RESUME SYNAPSE",
     "properties": {
-        "description": "Bật Synapse dedicated pool và chờ đến khi trạng thái là Online. Đang Online thì xong ngay; Paused thì gọi resume; Pausing, Resuming thì chờ và kiểm tra lại mỗi 30 giây. Quá 30 phút chưa Online thì báo lỗi. Managed identity của ADF cần quyền đọc trạng thái và resume database.",
+        "description": "Bật Synapse dedicated pool và chờ đến khi trạng thái là Online. Đang Online thì xong ngay; Paused thì gọi resume; Pausing, Resuming thì chờ và kiểm tra lại mỗi 30 giây. Quá 15 phút chưa Online thì báo lỗi. Managed identity của ADF cần quyền đọc trạng thái và resume database.",
         "activities": [
             {
                 "name": "Wait Until Online",
@@ -13,14 +13,14 @@
                         "value": "@equals(activity('Get Azure Synapse State').output.properties.status,'Online')",
                         "type": "Expression"
                     },
-                    "timeout": "0.00:30:00",
+                    "timeout": "0.00:15:00",
                     "activities": [
                         {
                             "name": "Get Azure Synapse State",
                             "type": "WebActivity",
                             "dependsOn": [],
                             "policy": {
-                                "timeout": "0.00:05:00",
+                                "timeout": "0.00:02:00",
                                 "retry": 2,
                                 "retryIntervalInSeconds": 30,
                                 "secureOutput": false,
@@ -62,7 +62,7 @@
                                         "type": "WebActivity",
                                         "dependsOn": [],
                                         "policy": {
-                                            "timeout": "0.00:20:00",
+                                            "timeout": "0.00:02:00",
                                             "retry": 1,
                                             "retryIntervalInSeconds": 30,
                                             "secureOutput": false,
@@ -71,6 +71,11 @@
                                         "userProperties": [],
                                         "typeProperties": {
                                             "method": "POST",
+                                            "turnOffAsync": true,
+                                            "headers": {
+                                                "Content-Type": "application/json"
+                                            },
+                                            "body": "{}",
                                             "url": {
                                                 "value": "@concat('https://management.azure.com/subscriptions/',pipeline().parameters.subscriptions,'/resourceGroups/',pipeline().parameters.resourceGroups,'/providers/Microsoft.Sql/servers/',pipeline().parameters.servers,'/databases/',pipeline().parameters.databases,'/resume?api-version=2021-11-01')",
                                                 "type": "Expression"
@@ -91,7 +96,7 @@
                                 {
                                     "activity": "If Paused",
                                     "dependencyConditions": [
-                                        "Succeeded"
+                                        "Completed"
                                     ]
                                 }
                             ],
