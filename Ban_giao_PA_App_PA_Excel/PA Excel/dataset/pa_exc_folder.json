@@ -1,0 +1,36 @@
+{
+  "name": "PA_EXC_FOLDER",
+  "properties": {
+    "description": "Thư mục trên Blob (Binary): copy file vào thư mục ngày yyyyMMdd; liệt kê và xóa thư mục ngày.",
+    "linkedServiceName": {
+      "referenceName": "SBC_Blob_Storage",
+      "type": "LinkedServiceReference"
+    },
+    "parameters": {
+      "Container": {
+        "type": "string"
+      },
+      "Folder": {
+        "type": "string"
+      }
+    },
+    "folder": {
+      "name": "PA Excel"
+    },
+    "annotations": [],
+    "type": "Binary",
+    "typeProperties": {
+      "location": {
+        "type": "AzureBlobStorageLocation",
+        "folderPath": {
+          "value": "@dataset().Folder",
+          "type": "Expression"
+        },
+        "container": {
+          "value": "@dataset().Container",
+          "type": "Expression"
+        }
+      }
+    }
+  }
+}

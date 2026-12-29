@@ -1,0 +1,354 @@
+{
+    "name": "PA SIL JOB",
+    "properties": {
+        "description": "Chạy 1 yêu cầu SIL: STG có dữ liệu -> chạy SRC_QUERY (EXEC proc merge) trên Synapse; STG rỗng -> bỏ qua, ghi DONE.",
+        "activities": [
+            {
+                "name": "Count_STG",
+                "type": "Lookup",
+                "dependsOn": [],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "source": {
+                        "type": "SqlServerSource",
+                        "sqlReaderQuery": {
+                            "value": "SELECT COUNT_BIG(*) AS ROW_CNT FROM @{pipeline().parameters.src_table}",
+                            "type": "Expression"
+                        },
+                        "queryTimeout": "00:10:00",
+                        "partitionOption": "None"
+                    },
+                    "dataset": {
+                        "referenceName": "Sql_Server_Dev",
+                        "type": "DatasetReference",
+                        "parameters": {
+                            "Schema_Name": {
+                                "value": "@first(split(pipeline().parameters.src_table, '.'))",
+                                "type": "Expression"
+                            },
+                            "Table_Name": {
+                                "value": "@last(split(pipeline().parameters.src_table, '.'))",
+                                "type": "Expression"
+                            }
+                        }
+                    },
+                    "firstRowOnly": true
+                }
+            },
+            {
+                "name": "Set_Failed_Count",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [
+                    {
+                        "activity": "Count_STG",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "storedProcedureName": "[ADF].[PA_SET_RUN_STATUS]",
+                    "storedProcedureParameters": {
+                        "RequestId": {
+                            "value": {
+                                "value": "@pipeline().parameters.request_id",
+                                "type": "Expression"
+                            },
+                            "type": "Int64"
+                        },
+                        "Status": {
+                            "value": "FAILED",
+                            "type": "String"
+                        },
+                        "Message": {
+                            "value": {
+                                "value": "@concat('Lỗi: ', if(greater(length(activity('Count_STG').error.message), 3900), substring(activity('Count_STG').error.message, 0, 3900), activity('Count_STG').error.message))",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        },
+                        "RowCnt": {
+                            "value": null,
+                            "type": "Int64"
+                        }
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "sbcdwddev",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
+                "name": "Fail_Count",
+                "type": "Fail",
+                "dependsOn": [
+                    {
+                        "activity": "Set_Failed_Count",
+                        "dependencyConditions": [
+                            "Completed"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "message": {
+                        "value": "@concat(pipeline().parameters.job_name, ': ', activity('Count_STG').error.message)",
+                        "type": "Expression"
+                    },
+                    "errorCode": "500"
+                }
+            },
+            {
+                "name": "If_STG_Has_Data",
+                "type": "IfCondition",
+                "dependsOn": [
+                    {
+                        "activity": "Count_STG",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "expression": {
+                        "value": "@greater(activity('Count_STG').output.firstRow.ROW_CNT, 0)",
+                        "type": "Expression"
+                    },
+                    "ifTrueActivities": [
+                        {
+                            "name": "Run_Merge",
+                            "type": "Script",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.02:00:00",
+                                "retry": 0,
+                                "retryIntervalInSeconds": 60,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "linkedServiceName": {
+                                "referenceName": "sbcdwddev",
+                                "type": "LinkedServiceReference"
+                            },
+                            "typeProperties": {
+                                "scripts": [
+                                    {
+                                        "type": "NonQuery",
+                                        "text": {
+                                            "value": "@pipeline().parameters.src_query",
+                                            "type": "Expression"
+                                        }
+                                    }
+                                ],
+                                "scriptBlockExecutionTimeout": "02:00:00"
+                            }
+                        },
+                        {
+                            "name": "Set_Done",
+                            "type": "SqlServerStoredProcedure",
+                            "dependsOn": [
+                                {
+                                    "activity": "Run_Merge",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "policy": {
+                                "timeout": "0.00:10:00",
+                                "retry": 1,
+                                "retryIntervalInSeconds": 60,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "storedProcedureName": "[ADF].[PA_SET_RUN_STATUS]",
+                                "storedProcedureParameters": {
+                                    "RequestId": {
+                                        "value": {
+                                            "value": "@pipeline().parameters.request_id",
+                                            "type": "Expression"
+                                        },
+                                        "type": "Int64"
+                                    },
+                                    "Status": {
+                                        "value": "DONE",
+                                        "type": "String"
+                                    },
+                                    "Message": {
+                                        "value": {
+                                            "value": "@concat('Merge xong: STG ', string(activity('Count_STG').output.firstRow.ROW_CNT), ' dòng -> DWH')",
+                                            "type": "Expression"
+                                        },
+                                        "type": "String"
+                                    },
+                                    "RowCnt": {
+                                        "value": {
+                                            "value": "@activity('Count_STG').output.firstRow.ROW_CNT",
+                                            "type": "Expression"
+                                        },
+                                        "type": "Int64"
+                                    }
+                                }
+                            },
+                            "linkedServiceName": {
+                                "referenceName": "sbcdwddev",
+                                "type": "LinkedServiceReference"
+                            }
+                        },
+                        {
+                            "name": "Set_Failed",
+                            "type": "SqlServerStoredProcedure",
+                            "dependsOn": [
+                                {
+                                    "activity": "Run_Merge",
+                                    "dependencyConditions": [
+                                        "Failed"
+                                    ]
+                                }
+                            ],
+                            "policy": {
+                                "timeout": "0.00:10:00",
+                                "retry": 1,
+                                "retryIntervalInSeconds": 60,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "storedProcedureName": "[ADF].[PA_SET_RUN_STATUS]",
+                                "storedProcedureParameters": {
+                                    "RequestId": {
+                                        "value": {
+                                            "value": "@pipeline().parameters.request_id",
+                                            "type": "Expression"
+                                        },
+                                        "type": "Int64"
+                                    },
+                                    "Status": {
+                                        "value": "FAILED",
+                                        "type": "String"
+                                    },
+                                    "Message": {
+                                        "value": {
+                                            "value": "@concat('Lỗi: ', if(greater(length(activity('Run_Merge').error.message), 3900), substring(activity('Run_Merge').error.message, 0, 3900), activity('Run_Merge').error.message))",
+                                            "type": "Expression"
+                                        },
+                                        "type": "String"
+                                    },
+                                    "RowCnt": {
+                                        "value": null,
+                                        "type": "Int64"
+                                    }
+                                }
+                            },
+                            "linkedServiceName": {
+                                "referenceName": "sbcdwddev",
+                                "type": "LinkedServiceReference"
+                            }
+                        },
+                        {
+                            "name": "Fail_Merge",
+                            "type": "Fail",
+                            "dependsOn": [
+                                {
+                                    "activity": "Set_Failed",
+                                    "dependencyConditions": [
+                                        "Completed"
+                                    ]
+                                }
+                            ],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "message": {
+                                    "value": "@concat(pipeline().parameters.job_name, ': ', activity('Run_Merge').error.message)",
+                                    "type": "Expression"
+                                },
+                                "errorCode": "500"
+                            }
+                        }
+                    ],
+                    "ifFalseActivities": [
+                        {
+                            "name": "Set_Done_Skip",
+                            "type": "SqlServerStoredProcedure",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.00:10:00",
+                                "retry": 1,
+                                "retryIntervalInSeconds": 60,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "storedProcedureName": "[ADF].[PA_SET_RUN_STATUS]",
+                                "storedProcedureParameters": {
+                                    "RequestId": {
+                                        "value": {
+                                            "value": "@pipeline().parameters.request_id",
+                                            "type": "Expression"
+                                        },
+                                        "type": "Int64"
+                                    },
+                                    "Status": {
+                                        "value": "DONE",
+                                        "type": "String"
+                                    },
+                                    "Message": {
+                                        "value": "STG rỗng - bỏ qua merge",
+                                        "type": "String"
+                                    },
+                                    "RowCnt": {
+                                        "value": 0,
+                                        "type": "Int64"
+                                    }
+                                }
+                            },
+                            "linkedServiceName": {
+                                "referenceName": "sbcdwddev",
+                                "type": "LinkedServiceReference"
+                            }
+                        }
+                    ]
+                }
+            }
+        ],
+        "parameters": {
+            "request_id": {
+                "type": "string"
+            },
+            "job_name": {
+                "type": "string"
+            },
+            "src_query": {
+                "type": "string"
+            },
+            "src_table": {
+                "type": "string"
+            }
+        },
+        "annotations": [],
+        "folder": {
+            "name": "PA"
+        }
+    }
+}

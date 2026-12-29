@@ -1,0 +1,133 @@
+{
+    "name": "PA SYS RESUME SYNAPSE",
+    "properties": {
+        "description": "Bật Synapse dedicated pool và chờ đến khi trạng thái là Online. Đang Online thì xong ngay; Paused thì gọi resume; Pausing, Resuming thì chờ và kiểm tra lại mỗi 30 giây. Quá 30 phút chưa Online thì báo lỗi. Managed identity của ADF cần quyền đọc trạng thái và resume database.",
+        "activities": [
+            {
+                "name": "Wait Until Online",
+                "type": "Until",
+                "dependsOn": [],
+                "userProperties": [],
+                "typeProperties": {
+                    "expression": {
+                        "value": "@equals(activity('Get Azure Synapse State').output.properties.status,'Online')",
+                        "type": "Expression"
+                    },
+                    "timeout": "0.00:30:00",
+                    "activities": [
+                        {
+                            "name": "Get Azure Synapse State",
+                            "type": "WebActivity",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.00:05:00",
+                                "retry": 2,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "method": "GET",
+                                "url": {
+                                    "value": "@concat('https://management.azure.com/subscriptions/',pipeline().parameters.subscriptions,'/resourceGroups/',pipeline().parameters.resourceGroups,'/providers/Microsoft.Sql/servers/',pipeline().parameters.servers,'/databases/',pipeline().parameters.databases,'?api-version=2021-11-01')",
+                                    "type": "Expression"
+                                },
+                                "authentication": {
+                                    "type": "MSI",
+                                    "resource": "https://management.core.windows.net/"
+                                }
+                            }
+                        },
+                        {
+                            "name": "If Paused",
+                            "type": "IfCondition",
+                            "dependsOn": [
+                                {
+                                    "activity": "Get Azure Synapse State",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "expression": {
+                                    "value": "@equals(activity('Get Azure Synapse State').output.properties.status,'Paused')",
+                                    "type": "Expression"
+                                },
+                                "ifTrueActivities": [
+                                    {
+                                        "name": "Resume Azure Synapse",
+                                        "type": "WebActivity",
+                                        "dependsOn": [],
+                                        "policy": {
+                                            "timeout": "0.00:20:00",
+                                            "retry": 1,
+                                            "retryIntervalInSeconds": 30,
+                                            "secureOutput": false,
+                                            "secureInput": false
+                                        },
+                                        "userProperties": [],
+                                        "typeProperties": {
+                                            "method": "POST",
+                                            "url": {
+                                                "value": "@concat('https://management.azure.com/subscriptions/',pipeline().parameters.subscriptions,'/resourceGroups/',pipeline().parameters.resourceGroups,'/providers/Microsoft.Sql/servers/',pipeline().parameters.servers,'/databases/',pipeline().parameters.databases,'/resume?api-version=2021-11-01')",
+                                                "type": "Expression"
+                                            },
+                                            "authentication": {
+                                                "type": "MSI",
+                                                "resource": "https://management.core.windows.net/"
+                                            }
+                                        }
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "name": "Wait Before Recheck",
+                            "type": "Wait",
+                            "dependsOn": [
+                                {
+                                    "activity": "If Paused",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "waitTimeInSeconds": {
+                                    "value": "@if(equals(activity('Get Azure Synapse State').output.properties.status,'Online'),1,30)",
+                                    "type": "Expression"
+                                }
+                            }
+                        }
+                    ]
+                }
+            }
+        ],
+        "parameters": {
+            "subscriptions": {
+                "type": "string",
+                "defaultValue": "1ff46658-2f7b-48bd-8e49-52fadef045ac"
+            },
+            "resourceGroups": {
+                "type": "string",
+                "defaultValue": "rgBIDEV"
+            },
+            "servers": {
+                "type": "string",
+                "defaultValue": "sbcdwhdev"
+            },
+            "databases": {
+                "type": "string",
+                "defaultValue": "dwhdev"
+            }
+        },
+        "annotations": [],
+        "folder": {
+            "name": "PA"
+        }
+    }
+}

@@ -1,0 +1,59 @@
+{
+  "name": "PA_EXC_EXCEL",
+  "properties": {
+    "description": "File Excel nguồn của PA Excel trên Blob. Không dùng dòng đầu làm header: dòng tiêu đề được copy vào STG để ADF.PA_CHECK_EXCEL_HEADER so với ADF.PA_JOB_COLUMN rồi xóa.",
+    "linkedServiceName": {
+      "referenceName": "SBC_Blob_Storage",
+      "type": "LinkedServiceReference"
+    },
+    "parameters": {
+      "Container": {
+        "type": "string"
+      },
+      "Folder": {
+        "type": "string"
+      },
+      "FileName": {
+        "type": "string"
+      },
+      "SheetName": {
+        "type": "string"
+      },
+      "Range": {
+        "type": "string"
+      }
+    },
+    "folder": {
+      "name": "PA Excel"
+    },
+    "annotations": [],
+    "type": "Excel",
+    "typeProperties": {
+      "sheetName": {
+        "value": "@dataset().SheetName",
+        "type": "Expression"
+      },
+      "location": {
+        "type": "AzureBlobStorageLocation",
+        "fileName": {
+          "value": "@dataset().FileName",
+          "type": "Expression"
+        },
+        "folderPath": {
+          "value": "@dataset().Folder",
+          "type": "Expression"
+        },
+        "container": {
+          "value": "@dataset().Container",
+          "type": "Expression"
+        }
+      },
+      "range": {
+        "value": "@dataset().Range",
+        "type": "Expression"
+      },
+      "firstRowAsHeader": false
+    },
+    "schema": []
+  }
+}
