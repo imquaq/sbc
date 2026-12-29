@@ -29,7 +29,7 @@ Blob (Excel) → `STG.PA_EXC_*` → `ADF.MERGE_PA_EXC_*` → `DWH.PA_EXC_*` → 
 
 Phạm vi xóa mềm khi `delete_missing = true`: toàn bảng, cả `_D` và `_F`. **Không bật nếu file chỉ chứa một phần dữ liệu.**
 
-Tên file phải khớp với `jobs`. Tên file Tracking Call có kỳ dữ liệu (`T1-T10-2026`): đổi tên file thì sửa `file` của `no` 12 và 13.
+Tên file phải khớp với `jobs`. Đổi tên file Tracking Call thì sửa `file` của `no` 12 và 13.
 
 ## Chạy thử lần đầu
 

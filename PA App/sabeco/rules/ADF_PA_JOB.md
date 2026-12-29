@@ -200,7 +200,7 @@ Nạp sẵn: job 14–23, 27 lấy file ở `pa-excel/01. MASTER DATA`; job 24, 
 
 ```sql
 UPDATE ADF.PA_JOB
-SET    SRC_FILE = N'Tracking Call (T1-T12-2026).xlsx', UPDATED_AT = SYSDATETIME()
+SET    SRC_FILE = N'Tracking Call 2027.xlsx', UPDATED_AT = SYSDATETIME()
 WHERE  JOB_ID IN (25, 26);
 ```
 

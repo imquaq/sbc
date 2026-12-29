@@ -1,6 +1,6 @@
 /* =====================================================================
    Tracking Call theo tháng của PAL: chỉ số call, giờ và 6 tiêu chí đánh giá
-   Nguồn           : file Excel "02. RAW DATA\Tracking Call (T1-T10-2026).xlsx", sheet "Tracking Call PAL", dòng tiêu đề A2 (dòng 1 trống)
+   Nguồn           : file Excel "02. RAW DATA\Tracking Call.xlsx", sheet "Tracking Call PAL", dòng tiêu đề A2 (dòng 1 trống)
    Bảng            : STG.PA_EXC_TRACKING_CALL_PAL_FS  ->  DWH.PA_EXC_TRACKING_CALL_PAL_F
    Tên cột         : tiếng Anh PascalCase; comment cuối dòng là tiêu đề cột trong Excel (dùng khi map ở ADF).
    STG             : mọi cột NVARCHAR, nhận nguyên giá trị đọc từ Excel; ép kiểu (TRY_CAST, đổi số ngày Excel sang DATE,

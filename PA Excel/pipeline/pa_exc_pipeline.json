@@ -1430,7 +1430,7 @@
           {
             "no": "12",
             "group": "RAW",
-            "file": "Tracking Call (T1-T10-2026).xlsx",
+            "file": "Tracking Call.xlsx",
             "sheet": "Tracking Call PAL",
             "range": "A2",
             "stg": "PA_EXC_TRACKING_CALL_PAL_FS",
@@ -1745,7 +1745,7 @@
           {
             "no": "13",
             "group": "RAW",
-            "file": "Tracking Call (T1-T10-2026).xlsx",
+            "file": "Tracking Call.xlsx",
             "sheet": "Tracking Call PAS",
             "range": "A2",
             "stg": "PA_EXC_TRACKING_CALL_PAS_FS",

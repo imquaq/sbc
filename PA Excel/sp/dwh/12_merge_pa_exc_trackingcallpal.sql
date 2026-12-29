@@ -1,6 +1,6 @@
 /* =====================================================================
    Đồng bộ STG.PA_EXC_TRACKING_CALL_PAL_FS -> DWH.PA_EXC_TRACKING_CALL_PAL_F
-   Nguồn STG       : ADF copy file Excel "02. RAW DATA\Tracking Call (T1-T10-2026).xlsx", sheet "Tracking Call PAL"; cột ghép theo ADF.PA_JOB_COLUMN, dòng tiêu đề đã được ADF.PA_CHECK_EXCEL_HEADER kiểm tra và xóa.
+   Nguồn STG       : ADF copy file Excel "02. RAW DATA\Tracking Call.xlsx", sheet "Tracking Call PAL"; cột ghép theo ADF.PA_JOB_COLUMN, dòng tiêu đề đã được ADF.PA_CHECK_EXCEL_HEADER kiểm tra và xóa.
    Khóa            : ReportYear, ReportMonth, PALCode
    Kiểm tra        : STG không còn dòng tiêu đề; khóa không trống; mọi giá trị đổi được kiểu.
                      Sai thì báo lỗi, không ghi gì vào DWH.
