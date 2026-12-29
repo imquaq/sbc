@@ -50,7 +50,7 @@ Các script cài từ đầu; đã có đối tượng PA thì xóa và tạo l�
 
 ### 2.1. Synapse
 
-Có 2 cách, tùy phạm vi cần làm lại. Trước khi chạy: tắt trigger `TR_PA_EVERY_1_HOUR`, chờ mọi pipeline PA chạy xong; chạy xong bật lại.
+Có 2 cách, tùy phạm vi cần làm lại. Trước khi chạy: tắt 2 trigger `TR_PA_DAILY_00`, `TR_PA_DAILY_30`, chờ mọi pipeline PA chạy xong; chạy xong bật lại.
 
 **Cách 1 – Chỉ phần Excel** (giữ nguyên dữ liệu, job và log PA App). Cần đã có các bảng, proc `ADF.*` bản hiện tại:
 
@@ -107,7 +107,7 @@ Cần có sẵn (dùng chung với CR): dataset `PA`, dataset `Sql_Server_Dev`, 
 
 1. Tạo pipeline theo thứ tự con trước, cha sau: `PA SDE JOB` → `PA SDE EXCEL JOB`, `PA SDE EXCEL CLEANUP` (cần dataset `PA_EXC_EXCEL`, `PA_EXC_FOLDER`) → `PA SIL JOB` → `PA SDE MASTER` → `PA SIL MASTER` → `PA MASTER PIPELINE` → `PA MANUAL PIPELINE`, `PA CREATE REQUEST` (file trong `pipeline`).
 2. Chạy thử `PA MASTER PIPELINE` bằng **Trigger now**, rồi kiểm tra (mục 4).
-3. Tạo trigger `TR_PA_EVERY_1_HOUR` (sửa `startTime` nếu cần), **Start** rồi **Publish**.
+3. Tạo 2 trigger `TR_PA_DAILY_00`, `TR_PA_DAILY_30` (tham số `requested_by` điền 1 dấu cách), **Start** rồi **Publish**.
 
 Lần chạy thử đầu tiên cần xác nhận:
 - `CR SYS RESUME SYNAPSE` bật đúng pool mà `sbcdwddev` trỏ tới, và không lỗi khi Synapse đang bật sẵn.
@@ -118,7 +118,13 @@ Lần chạy thử đầu tiên cần xác nhận:
 
 ## 3. Pipeline chạy thế nào
 
-Trigger gọi `PA MASTER PIPELINE` **mỗi 1 giờ** (0:00, 1:00, ..., 23:00), cả ngày. Mỗi lần chạy:
+Trigger gọi `PA MASTER PIPELINE` **8 lần mỗi ngày**, trước giờ refresh Power BI 1 giờ (giờ Việt Nam):
+
+| Power BI refresh | 5:30 | 9:00 | 12:00 | 15:00 | 17:00 | 18:30 | 20:00 | 22:30 |
+|---|---|---|---|---|---|---|---|---|
+| **Pipeline chạy** | 4:30 | 8:00 | 11:00 | 14:00 | 16:00 | 17:30 | 19:00 | 21:30 |
+
+`TR_PA_DAILY_00` chạy các giờ phút 00, `TR_PA_DAILY_30` chạy các giờ phút 30. Dữ liệu phát sinh sau 21:30 được nạp ở lần 4:30 hôm sau. Mỗi lần chạy:
 
 1. Bật Synapse nếu đang tạm dừng.
 2. Proc `ADF.PA_PREPARE_RUN_REQUEST`: mở log; yêu cầu PENDING của ngày trước → EXPIRED; yêu cầu RUNNING quá 30 phút → FAILED; tạo yêu cầu cho job đến lịch.
@@ -126,16 +132,16 @@ Trigger gọi `PA MASTER PIPELINE` **mỗi 1 giờ** (0:00, 1:00, ..., 23:00), c
 4. **SIL**: với mỗi job SDE vừa DONE trong lần chạy này, merge STG → DWH bằng job SIL đi cặp (STG rỗng thì bỏ qua).
 5. Đóng log, báo lỗi nếu có bước lỗi. Kết quả từng job, trùng khóa và lỗi nằm ở `ADF.PA_LOG`.
 
-Chỉ 1 lần chạy tại một thời điểm; lần chạy lâu hơn 1 giờ thì các lần sau xếp hàng chờ.
+Chỉ 1 lần chạy tại một thời điểm; lần chạy kéo dài sang giờ kế tiếp thì lần sau xếp hàng chờ. Lần chạy lâu hơn 1 giờ thì Power BI refresh lấy số cũ.
 
 **Lịch mặc định sau khi cài:**
 
 | Bảng | Chạy | Khoảng ngày |
 |---|---|---|
-| 03, 10, 11, 12, 13 (giao dịch theo ngày) | Mỗi lần trigger (1 giờ) | Hôm qua + hôm nay |
-| 01, 02, 05, 07 (danh mục) | Mỗi lần trigger (1 giờ) | Nạp toàn bộ |
-| 04, 06, 08, 09 (theo tháng) | Mỗi lần trigger (1 giờ) | Kỳ tháng hiện tại |
-| Excel (14–27) | Mỗi giờ | Nạp nguyên file; DWH theo đúng file: thêm, sửa, xóa mềm mọi dòng không còn trong file, kể cả tháng cũ |
+| 03, 10, 11, 12, 13 (giao dịch theo ngày) | Mỗi lần trigger (8 lần / ngày) | Hôm qua + hôm nay |
+| 01, 02, 05, 07 (danh mục) | Mỗi lần trigger (8 lần / ngày) | Nạp toàn bộ |
+| 04, 06, 08, 09 (theo tháng) | Mỗi lần trigger (8 lần / ngày) | Kỳ tháng hiện tại |
+| Excel (14–27) | Mỗi lần trigger (8 lần / ngày) | Nạp nguyên file; DWH theo đúng file: thêm, sửa, xóa mềm mọi dòng không còn trong file, kể cả tháng cũ |
 | 09 chốt tháng trước (`_PrevMonth`) | Ngày 5 hằng tháng, 1 lần | Kỳ tháng trước |
 | 11, 12 chốt tháng trước (`_PrevMonth`) | Ngày 5 hằng tháng, 1 lần | Trọn tháng trước, từ ngày 1 (tháng dưới 31 ngày thì dư 1–3 ngày đầu tháng này) |
 
@@ -231,12 +237,12 @@ Nhập sai thì pipeline báo lỗi ở `Fail_Create_Request` bằng câu ngắn
 - Job đang tắt (`IS_ACTIVE_FLG = 0`) không chạy tay được; bật cả SDE và SIL trước.
 - Nên chạy xong trước 0h: yêu cầu chưa chạy khi sang ngày mới sẽ bị EXPIRED.
 
-**Cách 2: `PA CREATE REQUEST`, chỉ tạo yêu cầu, để lịch tự chạy.** Hợp với khoảng dài, nhiều job. **Trigger now** 1 lần, vd nạp lại cả năm: `job_id` = `3,4,6,8,9,10,11,12,13`, `from` = `202601`, `to` = `202612`.
+**Cách 2: `PA CREATE REQUEST`, chỉ tạo yêu cầu, để lịch tự chạy.** Hợp với khoảng dài, nhiều job. **Trigger now** 1 lần, vd nạp lại nửa năm: `job_id` = `3,4,6,8,9,10,11,12,13`, `from` = `202607`, `to` = `202612`.
 
 - Nhập chung được job ngày, job tháng, danh mục. `from`, `to` dạng `yyyyMM` (trọn tháng) hoặc `yyyy-MM-dd`; tối đa 12 tháng; `to` trống = `from`.
-- Mỗi tháng 1 cặp yêu cầu SDE + SIL. Mỗi lần trigger (1 giờ) chạy 1 tháng cho mỗi bảng, từ cũ đến mới.
+- Mỗi tháng 1 cặp yêu cầu SDE + SIL. Mỗi lần trigger chạy 1 tháng cho mỗi bảng, từ cũ đến mới, tức tối đa 8 tháng / ngày; nhiều hơn thì dùng `PA MANUAL PIPELINE` hoặc bấm **Trigger now** thêm.
 - `run_date` = ngày chạy, dạng `yyyy-MM-dd`, từ hôm nay trở đi; trống = hôm nay (giờ VN). Mọi yêu cầu của lần tạo cùng 1 ngày chạy; yêu cầu nào chưa kịp chạy khi hết ngày đó thì EXPIRED, phải tạo lại. Tạo muộn trong ngày hoặc nhiều tháng thì nên nhập `run_date` = ngày mai.
-- Trigger `TR_PA_EVERY_1_HOUR` phải đang Started. Muốn nhanh hơn thì bấm **Trigger now** trên `PA MASTER PIPELINE` (chỉ chạy được phần của hôm nay).
+- 2 trigger `TR_PA_DAILY_00`, `TR_PA_DAILY_30` phải đang Started. Muốn nhanh hơn thì bấm **Trigger now** trên `PA MASTER PIPELINE` (chỉ chạy được phần của hôm nay).
 - Trong lúc còn yêu cầu chờ của hôm nay, bảng đó tạm không chạy yêu cầu theo lịch thường.
 - Pipeline **Succeeded** chỉ nghĩa là đã tạo xong yêu cầu. Kết quả chạy xem trong `ADF.PA_RUN_REQUEST`, lọc `REQUESTED_BY LIKE N'REQUEST:%'`.
 - Bấm 2 lần thì tạo 2 bộ yêu cầu, dữ liệu bị kéo 2 lần.
@@ -259,7 +265,7 @@ SELECT @Today, 111, N'MANUAL', DATEADD(DAY, 1, EOMONTH(@Today, -2)), EOMONTH(@To
 
 Yêu cầu chạy ở lần trigger kế tiếp, hoặc bấm **Trigger now**. Lưu ý:
 - Mỗi yêu cầu SDE PENDING cần **đúng 1** yêu cầu SIL PENDING đi cặp; kiểm tra bằng truy vấn ở [rules/ADF_PA_RUN_REQUEST.md](rules/ADF_PA_RUN_REQUEST.md) mục 5.
-- Nhiều yêu cầu cùng bảng chạy lần lượt, mỗi lần trigger (1 giờ) 1 yêu cầu. Cần chạy sớm thì bấm **Trigger now** sau khi lần trước xong.
+- Nhiều yêu cầu cùng bảng chạy lần lượt, mỗi lần trigger 1 yêu cầu. Cần chạy sớm thì bấm **Trigger now** sau khi lần trước xong.
 - Điền tham số theo loại job: bảng ngày điền `FROM_DATE`, `TO_DATE`; bảng tháng (04, 06, 08, 09) điền `CYCLE`, vd `'202611'`, để trống 2 cột ngày (SDE thiếu `CYCLE` sẽ FAILED); danh mục để trống cả 3.
 
 ### 5.2. Chạy lại job bị lỗi
@@ -272,7 +278,7 @@ Cách nhanh nhất: chạy `PA MANUAL PIPELINE` với `job_id` và `from`, `to` 
 | SIL FAILED hôm nay | Đưa yêu cầu SIL về PENDING **và** tạo 1 yêu cầu tay cho SDE |
 | Lỗi / EXPIRED ngày trước | Tạo yêu cầu tay mới cho cả SDE và SIL (mục 5.1) |
 
-Job thường (01–13) và job Excel (14–27) chạy mỗi giờ nên tự chạy lại ở lần sau; với Excel, sửa file hoặc cấu hình xong là đủ. Cần ngay thì chạy `PA MANUAL PIPELINE`, job Excel để trống `from`, `to`. Job chốt tháng trước (209, 211, 212) chỉ chạy 1 lần vào ngày 5 nên **không tự chạy lại**; lỗi thì chạy tay bằng `PA MANUAL PIPELINE` với tháng trước.
+Job thường (01–13) và job Excel (14–27) chạy ở mọi lần trigger nên tự chạy lại ở lần sau; với Excel, sửa file hoặc cấu hình xong là đủ. Cần ngay thì chạy `PA MANUAL PIPELINE`, job Excel để trống `from`, `to`. Job chốt tháng trước (209, 211, 212) chỉ chạy 1 lần vào ngày 5 nên **không tự chạy lại**; lỗi thì chạy tay bằng `PA MANUAL PIPELINE` với tháng trước.
 
 **Không dùng Rerun / Rerun from failed activity trên ADF Monitor**: yêu cầu đã FAILED không được chạy lại theo cách này.
 
@@ -284,7 +290,7 @@ SET    IS_ACTIVE_FLG = 0, UPDATED_AT = SYSDATETIME()   -- 1 = bật lại
 WHERE  JOB_ID IN (11, 111);                         -- luôn sửa cả SDE và SIL
 ```
 
-Tạm dừng toàn bộ: **Stop** trigger `TR_PA_EVERY_1_HOUR` trên ADF. Ngày bị bỏ lỡ không được bù tự động; dùng yêu cầu tay.
+Tạm dừng toàn bộ: **Stop** 2 trigger `TR_PA_DAILY_00`, `TR_PA_DAILY_30` trên ADF. Ngày bị bỏ lỡ không được bù tự động; dùng yêu cầu tay.
 
 ### 5.4. Đổi lịch / khoảng ngày
 

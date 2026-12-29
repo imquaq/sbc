@@ -1,7 +1,7 @@
 /* =====================================================================
    ADF.PA_PREPARE_RUN_REQUEST : tạo yêu cầu chạy cho các job đến lịch
    Gọi            : đầu mỗi lần chạy PA MASTER PIPELINE (Stored Procedure activity).
-                    Trigger ADF chạy đều đặn (hiện tại mỗi 1 giờ); proc này quyết định job nào chạy lần này.
+                    Trigger ADF chạy đều đặn (hiện tại 8 lần / ngày); proc này quyết định job nào chạy lần này.
    Ngày, giờ      : giờ Việt Nam (UTC+7).
    Tham số        : @RunId = @pipeline().RunId, @PipelineName = @pipeline().Pipeline,
                     @TriggerName = @pipeline().TriggerName, @TriggerType = @pipeline().TriggerType.
@@ -16,7 +16,7 @@
      0b. Yêu cầu RUNNING có STARTED_AT quá 30 phút (lần chạy cũ bị chết) -> STATUS = FAILED, ghi ERROR vào ADF.PA_LOG.
          Pipeline concurrency = 1 nên lúc proc chạy không còn lần chạy nào khác đang chạy; ngưỡng 30 phút để
          an toàn với lần chạy Debug trên ADF (không bị giới hạn concurrency).
-         Ngưỡng phải nhỏ hơn chu kỳ trigger (1 giờ) để lần chạy ngay sau dọn được yêu cầu kẹt.
+         Ngưỡng phải nhỏ hơn khoảng cách giữa 2 lần trigger (ngắn nhất 1 giờ 30 phút) để lần chạy ngay sau dọn được yêu cầu kẹt.
      0. Chọn job active, đến ngày chạy (RUN_DAYS_OF_MONTH: NULL = mọi ngày; '1,15,L', L = cuối tháng).
      1. Tạo yêu cầu SCHEDULE, STATUS = PENDING, IS_ACTIVE_FLG = 1 khi
           - job không còn yêu cầu PENDING/RUNNING hôm nay (kể cả yêu cầu tay; trừ yêu cầu của PA MANUAL PIPELINE),

@@ -126,7 +126,7 @@ Lưu ý:
 
 ## 5. Lịch chạy: `RUN_DAYS_OF_MONTH`, `MAX_RUNS_PER_DAY`
 
-ADF có **1 trigger** chạy pipeline đều đặn (hiện tại mỗi 1 giờ, cả ngày). Mỗi lần chạy, proc `ADF.PA_PREPARE_RUN_REQUEST` tạo yêu cầu cho job đến lịch, khi **đủ cả 4 điều kiện**:
+ADF có **2 trigger** (`TR_PA_DAILY_00`, `TR_PA_DAILY_30`) chạy pipeline 8 lần / ngày: 4:30, 8:00, 11:00, 14:00, 16:00, 17:30, 19:00, 21:30 (giờ VN). Mỗi lần chạy, proc `ADF.PA_PREPARE_RUN_REQUEST` tạo yêu cầu cho job đến lịch, khi **đủ cả 4 điều kiện**:
 
 1. Job đang bật (`IS_ACTIVE_FLG = 1`).
 2. Hôm nay nằm trong `RUN_DAYS_OF_MONTH`. NULL = mọi ngày.
@@ -152,7 +152,7 @@ Giá trị script nạp job đã đặt:
 
 Lưu ý:
 - **Job SDE và job SIL của cùng bảng phải giống nhau `JOB_TYPE`, `RUN_DAYS_OF_MONTH` và `MAX_RUNS_PER_DAY`.** Nếu khác nhau, STG có thể được nạp mới mà không merge.
-- `MAX_RUNS_PER_DAY` lớn hơn 1 thì các lần chạy nằm ở những lần trigger đầu tiên trong ngày (cách nhau 1 giờ), không rải đều. Không cấu hình được giờ cố định.
+- `MAX_RUNS_PER_DAY` lớn hơn 1 thì các lần chạy nằm ở những lần trigger đầu tiên trong ngày, không rải đều. Giờ chạy đặt ở trigger, chung cho mọi job; không cấu hình được giờ riêng cho từng job.
 - Job có `RUN_DAYS_OF_MONTH` mà để trống `MAX_RUNS_PER_DAY` sẽ chạy ở mọi lần trigger của ngày đó.
 - Chạy bằng `PA MANUAL PIPELINE` hoặc yêu cầu tay không tính vào `MAX_RUNS_PER_DAY`.
 - Yêu cầu FAILED vẫn tính là đã chạy trong ngày. Muốn chạy lại thì dùng `PA MANUAL PIPELINE` hoặc yêu cầu tay.

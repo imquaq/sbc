@@ -52,7 +52,7 @@ Synapse không bật được (`Fail_Start_Synapse`) thì không ghi được lo
 ## Vận hành
 
 - Không xóa, không sửa tay dòng log.
-- Lần chạy không có job nào đến lượt vẫn có 1 dòng log (`Xong: SDE 0/0, SIL 0/0`). Trigger mỗi giờ → khoảng 24 dòng/ngày.
+- Lần chạy không có job nào đến lượt vẫn có 1 dòng log (`Xong: SDE 0/0, SIL 0/0`). Trigger 8 lần / ngày → khoảng 8 dòng/ngày, chưa kể chạy tay.
 
 ## Truy vấn
 

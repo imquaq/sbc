@@ -3,7 +3,7 @@
 ## Sơ đồ
 
 ```
-TR_PA_EVERY_1_HOUR (mỗi 1 giờ)
+TR_PA_DAILY_00 (8:00, 11:00, 14:00, 16:00, 19:00), TR_PA_DAILY_30 (4:30, 17:30, 21:30), giờ VN
 └── PA MASTER PIPELINE (concurrency = 1)
     ├── Start_Synapse       : gọi pipeline CR SYS RESUME SYNAPSE  -> bật Synapse nếu đang tạm dừng
     │                         (lỗi -> Fail_Start_Synapse, không chạy bước nào khác)
@@ -69,7 +69,8 @@ Synapse không bật được thì không ghi được log (chỉ xem trên ADF 
 | `pa_sde_excel_cleanup.json` | `PA SDE EXCEL CLEANUP` (tham số `src_path`, `keep_folders` mặc định 30) |
 | `pa_sil_master.json` | `PA SIL MASTER` |
 | `pa_sil_job.json` | `PA SIL JOB` |
-| `tr_pa_every_1_hour.json` | `TR_PA_EVERY_1_HOUR` (tạo ở trạng thái Stopped) |
+| `tr_pa_daily_00.json` | `TR_PA_DAILY_00`: 8:00, 11:00, 14:00, 16:00, 19:00 (tạo ở trạng thái Stopped) |
+| `tr_pa_daily_30.json` | `TR_PA_DAILY_30`: 4:30, 17:30, 21:30 (tạo ở trạng thái Stopped) |
 
 ## Cần có sẵn trên ADF
 
@@ -89,20 +90,21 @@ Trừ `PA_EXC_EXCEL`, `PA_EXC_FOLDER`, các đối tượng này đã có trên 
 1. Synapse đã có: `table/dwh`, `table/adf`, `sp/adf`, `sp/dwh`, và dữ liệu job trong `ADF.PA_JOB`.
 2. Tạo pipeline theo thứ tự con trước, cha sau: `PA SDE JOB`, `PA SDE EXCEL JOB`, `PA SDE EXCEL CLEANUP`, `PA SIL JOB`, `PA SDE MASTER`, `PA SIL MASTER`, `PA MASTER PIPELINE`, `PA MANUAL PIPELINE`, `PA CREATE REQUEST`.
 3. Chạy thử `PA MASTER PIPELINE` bằng Trigger now (trigger chưa Start), kiểm tra `ADF.PA_PIPELINE_RUN`, `ADF.PA_LOG` và `ADF.PA_RUN_REQUEST`.
-4. Tạo trigger `TR_PA_EVERY_1_HOUR`, sửa `startTime` nếu cần, rồi Start và Publish.
+4. Tạo 2 trigger `TR_PA_DAILY_00`, `TR_PA_DAILY_30`, gắn vào `PA MASTER PIPELINE`, rồi Start và Publish. Tham số `requested_by` điền **1 dấu cách**: để trống thì ADF báo `has no default value`, điền chữ thì pipeline không tạo yêu cầu theo lịch.
+   Phải tách 2 trigger vì ADF ghép mọi giờ với mọi phút; để chung sẽ chạy dư 4:00, 8:30...
 
 ## Ghi chú
 
 - `RUN_ID` của mọi yêu cầu trong một lần chạy là RunId của `PA MASTER PIPELINE`. Tra lỗi trên ADF Monitor theo RunId này.
 - `PA MASTER PIPELINE` có `concurrency = 1`: lần chạy sau chờ lần trước xong mới chạy, để không ghi đè bảng STG.
-  Nếu một lần chạy kéo dài hơn 1 giờ, các lần trigger sau sẽ xếp hàng chờ.
-- PA chỉ **bật** Synapse, không tạm dừng sau khi chạy (trigger chạy mỗi giờ, tạm dừng rồi bật lại liên tục sẽ chậm và tốn).
+  Lần chạy kéo dài sang giờ trigger kế tiếp thì lần sau xếp hàng chờ. Lịch đặt trước giờ refresh Power BI 1 giờ: chạy quá 1 giờ thì báo cáo lấy số cũ.
+- PA chỉ **bật** Synapse, không tạm dừng sau khi chạy (muốn giảm chi phí giữa các lần chạy thì đặt lịch tạm dừng riêng).
   Nếu có lịch tạm dừng Synapse (vd pipeline CR chạy với `pause_dwh_after_finish = 1`), lần chạy PA kế tiếp sẽ bật lại; thời gian bật
   mất vài phút, các lần trigger trong lúc đó xếp hàng chờ.
 - `PA SDE JOB` ghép cột theo tên: tên cột kết quả `SRC_QUERY` phải trùng tên cột bảng STG, trừ khi job có khai `ADF.PA_JOB_COLUMN`. `PA SDE EXCEL JOB` luôn ghép theo `ADF.PA_JOB_COLUMN`.
 - Tham số `translator` là JSON mapping do `ADF.PA_GET_RUN_JOBS` dựng. Lần chạy thử đầu cần xác nhận: job không khai mapping (`{"type":"TabularTranslator"}`) vẫn ghép theo tên như trước; mapping `ordinal` chạy đúng với nguồn Excel.
 - **Chạy tay:** mở `PA MANUAL PIPELINE` → Add trigger → **Trigger now** → nhập tham số, xem [README](../README.md) mục 5.1.
-  Không truyền `requested_by` khi tự chạy `PA MASTER PIPELINE`; tham số này do `PA MANUAL PIPELINE` điền.
+  Khi tự chạy `PA MASTER PIPELINE`, `requested_by` để trống hoặc điền 1 dấu cách; giá trị khác do `PA MANUAL PIPELINE` điền.
   `PA MASTER PIPELINE` đang bận thì lần gọi từ `PA MANUAL PIPELINE` xếp hàng chờ; được chạy nhiều `PA MANUAL PIPELINE` cùng lúc, các lần gọi master vẫn chạy lần lượt.
 - **Chạy lại job lỗi:** dùng `PA MANUAL PIPELINE`, hoặc tạo yêu cầu tay trong `ADF.PA_RUN_REQUEST` rồi Trigger now (hoặc chờ lần trigger sau).
   Không dùng **Rerun** / **Rerun from failed activity** trên ADF Monitor: RunId mới, yêu cầu FAILED không quay về PENDING

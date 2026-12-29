@@ -1,0 +1,38 @@
+{
+    "name": "TR_PA_DAILY_30",
+    "properties": {
+        "description": "Chạy PA MASTER PIPELINE lúc 04:30, 17:30, 21:30 (giờ Việt Nam), trước lịch refresh Power BI 1 giờ. Đi cùng TR_PA_DAILY_00.",
+        "annotations": [],
+        "runtimeState": "Stopped",
+        "pipelines": [
+            {
+                "pipelineReference": {
+                    "referenceName": "PA MASTER PIPELINE",
+                    "type": "PipelineReference"
+                },
+                "parameters": {
+                    "requested_by": " "
+                }
+            }
+        ],
+        "type": "ScheduleTrigger",
+        "typeProperties": {
+            "recurrence": {
+                "frequency": "Day",
+                "interval": 1,
+                "startTime": "2026-12-29T00:00:00",
+                "timeZone": "SE Asia Standard Time",
+                "schedule": {
+                    "minutes": [
+                        30
+                    ],
+                    "hours": [
+                        4,
+                        17,
+                        21
+                    ]
+                }
+            }
+        }
+    }
+}

@@ -103,4 +103,4 @@ GROUP BY SOURCE_NAME
 ORDER BY MAX_DONG_DU DESC;
 ```
 
-Bảng chạy mỗi giờ nên trùng kéo dài sẽ tạo 1 dòng `DUPLICATE` mỗi giờ cho mỗi bảng; không cộng dồn `DUP_ROW_CNT` giữa các lần chạy.
+Bảng chạy ở mọi lần trigger nên trùng kéo dài sẽ tạo 1 dòng `DUPLICATE` mỗi lần chạy cho mỗi bảng; không cộng dồn `DUP_ROW_CNT` giữa các lần chạy.

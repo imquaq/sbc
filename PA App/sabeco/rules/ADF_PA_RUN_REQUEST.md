@@ -102,7 +102,7 @@ Dùng khi cần nạp một khoảng ngày khác lịch, hoặc chạy lại. C�
 - Nhập chung được mọi loại job; `from`, `to` dạng `yyyyMM` hoặc `yyyy-MM-dd`, tối đa 12 tháng, `to` trống = `from`.
 - `DAY`: mỗi tháng 1 cặp, `FROM_DATE`, `TO_DATE` là phần của tháng nằm trong khoảng. `MONTH`: mỗi tháng 1 cặp, nạp trọn tháng. `MASTERDATA`: 1 cặp.
 - `RUN_DATE` = tham số `run_date` (`yyyy-MM-dd`, từ hôm nay trở đi; trống = hôm nay, giờ VN), giống nhau cho mọi yêu cầu của lần tạo. Ngày sau thì yêu cầu nằm chờ, đến ngày đó mới chạy.
-- Mỗi lần trigger (1 giờ) chạy 1 yêu cầu cho mỗi bảng STG. Yêu cầu chưa kịp chạy khi hết ngày `RUN_DATE` thì EXPIRED, phải tạo lại.
+- Mỗi lần trigger (8 lần / ngày) chạy 1 yêu cầu cho mỗi bảng STG. Yêu cầu chưa kịp chạy khi hết ngày `RUN_DATE` thì EXPIRED, phải tạo lại.
 - Các yêu cầu này được tính như yêu cầu tay tự tạo: còn chờ trong ngày thì job không tạo yêu cầu SCHEDULE.
 
 **Cách 3: tự `INSERT`**, chạy ở lần trigger kế tiếp. Không đặt `REQUESTED_BY` bắt đầu bằng `PIPELINE:`, yêu cầu sẽ không được chạy.

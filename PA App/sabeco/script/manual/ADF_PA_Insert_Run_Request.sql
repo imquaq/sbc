@@ -8,7 +8,7 @@
                   MASTERDATA : chỉ 1 cặp, không có khoảng thời gian (nạp toàn bộ)
    Cách chạy  : REQUESTED_BY = N'SCRIPT' nên lần chạy theo lịch của PA MASTER PIPELINE tự lấy.
                 Mỗi lần chạy lấy 1 tháng cho mỗi bảng, từ tháng cũ đến tháng mới: 12 tháng = 12 lần chạy.
-                Muốn nhanh hơn trigger mỗi giờ thì bấm Trigger now trên PA MASTER PIPELINE nhiều lần, các lần chạy tự xếp hàng.
+                Muốn nhanh hơn lịch trigger thì bấm Trigger now trên PA MASTER PIPELINE nhiều lần, các lần chạy tự xếp hàng.
    Lưu ý      : - Phải chạy hết trước 0h (giờ VN): yêu cầu còn PENDING khi sang ngày mới thành EXPIRED.
                   Khi đó sửa @FromDate về tháng còn thiếu rồi chạy lại file.
                 - Trong lúc job còn yêu cầu PENDING, lịch không tạo yêu cầu thường ngày cho job đó.

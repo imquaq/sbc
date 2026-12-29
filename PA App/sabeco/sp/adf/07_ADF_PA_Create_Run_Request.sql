@@ -12,7 +12,7 @@
                     DAY, MONTH: mỗi tháng 1 cặp yêu cầu SDE + SIL, REQUESTED_AT lệch nhau 1 giây để chạy từ tháng cũ đến mới;
                       DAY  : FROM_DATE, TO_DATE = phần của tháng nằm trong khoảng; MONTH: CYCLE = tháng, nạp trọn tháng;
                     MASTERDATA: 1 cặp, không có khoảng thời gian.
-   RUN_DATE       : mọi yêu cầu của 1 lần tạo cùng 1 ngày chạy. Mỗi lần chạy theo lịch (mỗi giờ) lấy 1 yêu cầu / bảng STG;
+   RUN_DATE       : mọi yêu cầu của 1 lần tạo cùng 1 ngày chạy. Mỗi lần chạy theo lịch (8 lần / ngày) lấy 1 yêu cầu / bảng STG;
                     yêu cầu chưa kịp chạy khi hết ngày RUN_DATE thì EXPIRED, phải tạo lại.
    Trả về         : 1 dòng / job: số cặp yêu cầu, ngày chạy (xem ở Output của activity trên ADF Monitor).
    ===================================================================== */
