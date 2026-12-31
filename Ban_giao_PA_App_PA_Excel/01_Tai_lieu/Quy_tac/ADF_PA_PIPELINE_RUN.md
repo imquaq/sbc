@@ -30,8 +30,8 @@ Bảng này chỉ giữ phần tổng của lần chạy. Trạng thái từng j
 |---|---|---|
 | Đầu lần chạy | `ADF.PA_PREPARE_RUN_REQUEST` | Thêm dòng `RUNNING`, `MESSAGE = Đang chạy` (đã có `RUN_ID` thì giữ nguyên). Cuối proc ghi 3 cột `REQ_*_CNT`, cộng dồn nếu activity chạy lại. |
 | Đầu lần chạy | `ADF.PA_PREPARE_RUN_REQUEST` | Dòng log khác còn `RUNNING` → `CANCELLED` (lần chạy cũ bị cancel hoặc chết), thêm dòng `ERROR` vào `ADF.PA_LOG`. |
-| Prepare / SDE / SIL / refresh Power BI lỗi | `ADF.PA_SET_PIPELINE_RUN 'FAILED'` (activity `Log_*_Error`) | `STATUS = FAILED`, ghi lỗi activity vào `MESSAGE`; lỗi thứ hai nối thêm sau ` \| `. Thêm dòng `ERROR` vào `ADF.PA_LOG`. |
-| Sau SIL và refresh Power BI (kể cả khi lỗi) | `ADF.PA_SET_PIPELINE_RUN 'DONE'` (activity `End_Pipeline_Run`) | Đếm yêu cầu theo `RUN_ID`, ghi `FINISHED_AT`, chốt `STATUS`. Thêm dòng `SUCCESS` hoặc `ERROR` vào `ADF.PA_LOG` (đã có dòng `ERROR` của lần chạy thì không thêm). |
+| Prepare / SDE / SIL lỗi | `ADF.PA_SET_PIPELINE_RUN 'FAILED'` (activity `Log_*_Error`) | `STATUS = FAILED`, ghi lỗi activity vào `MESSAGE`; lỗi thứ hai nối thêm sau ` \| `. Thêm dòng `ERROR` vào `ADF.PA_LOG`. |
+| Sau SIL (kể cả khi lỗi) | `ADF.PA_SET_PIPELINE_RUN 'DONE'` (activity `End_Pipeline_Run`) | Đếm yêu cầu theo `RUN_ID`, ghi `FINISHED_AT`, chốt `STATUS`. Thêm dòng `SUCCESS` hoặc `ERROR` vào `ADF.PA_LOG` (đã có dòng `ERROR` của lần chạy thì không thêm). |
 | Chưa có dòng log của `RUN_ID` | `ADF.PA_SET_PIPELINE_RUN` (mọi lần gọi) | Tạo dòng log trước khi ghi: `PIPELINE_NAME = PA MASTER PIPELINE`, trigger NULL, `STARTED_AT` = lúc tạo, `REQ_*_CNT` NULL. Xảy ra khi "Rerun from failed activity" trên ADF Monitor (RunId mới, bước Prepare bị bỏ qua). |
 
 `STATUS` cuối cùng là `FAILED` khi pipeline có lỗi **hoặc** có yêu cầu FAILED trong lần chạy; ngược lại `DONE`.
@@ -44,7 +44,7 @@ Job lỗi làm `PA SDE MASTER` / `PA SIL MASTER` lỗi theo, nên thường cả
 | Đang chạy | RUNNING | `Đang chạy` |
 | Không lỗi | DONE | `Xong: SDE 5/5, SIL 5/5` (DONE / đã nhận) |
 | Không lỗi, có job Excel bỏ qua | DONE | `Xong: SDE 13/13, SIL 13/13, bỏ qua 15 job Excel (file không đổi)` |
-| Pipeline lỗi | FAILED | `Lỗi SDE: <lỗi activity>`, `Lỗi SIL: ...`, `Lỗi PREPARE: ...`, `Lỗi refresh Power BI: ...` (dữ liệu đã nạp, chỉ báo cáo chưa có số mới); nhiều lỗi nối bằng ` \| ` |
+| Pipeline lỗi | FAILED | `Lỗi SDE: <lỗi activity>`, `Lỗi SIL: ...`, `Lỗi PREPARE: ...`; nhiều lỗi nối bằng ` \| ` |
 | Pipeline không lỗi nhưng có yêu cầu FAILED (vd FROM_DATE > TO_DATE, thiếu SRC_QUERY) | FAILED | `Lỗi: có N yêu cầu FAILED - xem ADF.PA_RUN_REQUEST theo RUN_ID` |
 | Lần chạy bị cancel hoặc chết giữa chừng (lần chạy sau ghi) | CANCELLED | `Đã hủy: lần chạy trước bị cancel hoặc dừng giữa chừng - xem RUN_ID trên ADF Monitor` |
 

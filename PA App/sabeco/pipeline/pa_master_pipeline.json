@@ -285,101 +285,6 @@
                 }
             },
             {
-                "name": "If_Refresh_PBI",
-                "type": "IfCondition",
-                "dependsOn": [
-                    {
-                        "activity": "Exec_SIL_Master",
-                        "dependencyConditions": [
-                            "Completed"
-                        ]
-                    },
-                    {
-                        "activity": "Log_SDE_Error",
-                        "dependencyConditions": [
-                            "Completed",
-                            "Skipped"
-                        ]
-                    },
-                    {
-                        "activity": "Log_SIL_Error",
-                        "dependencyConditions": [
-                            "Completed",
-                            "Skipped"
-                        ]
-                    }
-                ],
-                "userProperties": [],
-                "typeProperties": {
-                    "expression": {
-                        "value": "@pipeline().parameters.refresh_pbi",
-                        "type": "Expression"
-                    },
-                    "ifTrueActivities": [
-                        {
-                            "name": "Exec_Refresh_PBI",
-                            "type": "ExecutePipeline",
-                            "dependsOn": [],
-                            "userProperties": [],
-                            "typeProperties": {
-                                "pipeline": {
-                                    "referenceName": "PA SYS REFRESH PBI",
-                                    "type": "PipelineReference"
-                                },
-                                "waitOnCompletion": true
-                            }
-                        }
-                    ]
-                }
-            },
-            {
-                "name": "Log_Refresh_Error",
-                "type": "SqlServerStoredProcedure",
-                "dependsOn": [
-                    {
-                        "activity": "If_Refresh_PBI",
-                        "dependencyConditions": [
-                            "Failed"
-                        ]
-                    }
-                ],
-                "policy": {
-                    "timeout": "0.00:10:00",
-                    "retry": 1,
-                    "retryIntervalInSeconds": 60,
-                    "secureOutput": false,
-                    "secureInput": false
-                },
-                "userProperties": [],
-                "typeProperties": {
-                    "storedProcedureName": "[ADF].[PA_SET_PIPELINE_RUN]",
-                    "storedProcedureParameters": {
-                        "RunId": {
-                            "value": {
-                                "value": "@pipeline().RunId",
-                                "type": "Expression"
-                            },
-                            "type": "String"
-                        },
-                        "Status": {
-                            "value": "FAILED",
-                            "type": "String"
-                        },
-                        "Message": {
-                            "value": {
-                                "value": "@concat('Lỗi refresh Power BI: ', if(greater(length(activity('If_Refresh_PBI').error.message), 3900), substring(activity('If_Refresh_PBI').error.message, 0, 3900), activity('If_Refresh_PBI').error.message))",
-                                "type": "Expression"
-                            },
-                            "type": "String"
-                        }
-                    }
-                },
-                "linkedServiceName": {
-                    "referenceName": "sbcdwddev",
-                    "type": "LinkedServiceReference"
-                }
-            },
-            {
                 "name": "End_Pipeline_Run",
                 "type": "SqlServerStoredProcedure",
                 "dependsOn": [
@@ -398,19 +303,6 @@
                     },
                     {
                         "activity": "Log_SIL_Error",
-                        "dependencyConditions": [
-                            "Completed",
-                            "Skipped"
-                        ]
-                    },
-                    {
-                        "activity": "If_Refresh_PBI",
-                        "dependencyConditions": [
-                            "Completed"
-                        ]
-                    },
-                    {
-                        "activity": "Log_Refresh_Error",
                         "dependencyConditions": [
                             "Completed",
                             "Skipped"
@@ -596,32 +488,6 @@
                 }
             },
             {
-                "name": "Fail_Refresh_PBI",
-                "type": "Fail",
-                "dependsOn": [
-                    {
-                        "activity": "If_Refresh_PBI",
-                        "dependencyConditions": [
-                            "Failed"
-                        ]
-                    },
-                    {
-                        "activity": "Pause_Done",
-                        "dependencyConditions": [
-                            "Completed"
-                        ]
-                    }
-                ],
-                "userProperties": [],
-                "typeProperties": {
-                    "message": {
-                        "value": "@concat('Đã nạp dữ liệu nhưng refresh Power BI lỗi: ', activity('If_Refresh_PBI').error.message)",
-                        "type": "Expression"
-                    },
-                    "errorCode": "500"
-                }
-            },
-            {
                 "name": "Fail_Start_Synapse",
                 "type": "Fail",
                 "dependsOn": [
@@ -646,10 +512,6 @@
             "requested_by": {
                 "type": "string",
                 "defaultValue": ""
-            },
-            "refresh_pbi": {
-                "type": "bool",
-                "defaultValue": true
             }
         },
         "annotations": [],

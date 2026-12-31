@@ -2,7 +2,7 @@
 
 Bảng các yêu cầu chạy job. Mỗi dòng là một lần cần chạy một job (SDE hoặc SIL) trong một ngày run. Pipeline chỉ chạy những job có yêu cầu ở bảng này.
 
-Script tạo bảng: [`table/adf/02_ADF_PA_Run_Request.sql`](../table/adf/02_ADF_PA_Run_Request.sql)
+Script tạo bảng: [`04_Ma_nguon/PA_App/table/adf/02_ADF_PA_Run_Request.sql`](../../04_Ma_nguon/PA_App/table/adf/02_ADF_PA_Run_Request.sql)
 Cấu hình job: [ADF_PA_JOB.md](ADF_PA_JOB.md)
 
 ## 1. Các cột
@@ -91,7 +91,7 @@ Do proc tạo, không tạo tay. Điều kiện tạo và cách tính `FROM_DATE
 
 Dùng khi cần nạp một khoảng ngày khác lịch, hoặc chạy lại. Có 3 cách:
 
-**Cách 1 (nên dùng): `PA MANUAL PIPELINE`.** Nhập `job_id` (job SDE, nhiều job cách nhau dấu phẩy, vd `10,11,12`), `from`, `to` dùng chung; pipeline tự tạo cặp SDE + SIL, chạy và báo kết quả. Cách nhập: [README](../README.md) mục 5.1. Proc `ADF.PA_CREATE_MANUAL_REQUEST` tạo yêu cầu theo quy tắc:
+**Cách 1 (nên dùng): `PA MANUAL PIPELINE`.** Nhập `job_id` (job SDE, nhiều job cách nhau dấu phẩy, vd `10,11,12`), `from`, `to` dùng chung; pipeline tự tạo cặp SDE + SIL, chạy và báo kết quả. Cách nhập: [README](../Huong_dan_su_dung.md) mục 5.1. Proc `ADF.PA_CREATE_MANUAL_REQUEST` tạo yêu cầu theo quy tắc:
 - `MASTERDATA`: không cần `from`, `to` (có nhập cũng bỏ qua); 1 cặp.
 - `from`, `to` dạng `yyyyMM` (trọn tháng) hoặc `yyyy-MM-dd`, tối đa 12 tháng, dùng chung cho mọi loại job.
 - `DAY`: bắt buộc `from`; mỗi tháng 1 cặp, `FROM_DATE`, `TO_DATE` là phần của tháng nằm trong khoảng.

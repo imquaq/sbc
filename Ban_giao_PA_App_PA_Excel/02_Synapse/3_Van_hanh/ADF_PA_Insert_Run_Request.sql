@@ -1,6 +1,6 @@
 /* =====================================================================
    Tạo yêu cầu chạy tay cho 1 khoảng thời gian, tự tách theo tháng (mặc định: 01/01/2026 đến hôm nay).
-   Chạy trên  : database dedicated SQL pool (Azure Synapse), sau khi đã cài 5 script trong thư mục script.
+   Chạy trên  : database dedicated SQL pool (Azure Synapse), sau khi đã cài các script trong 02_Synapse/1_Cai_moi.
    Cách dùng  : sửa 3 tham số ở mục 1 rồi chạy cả file.
    Yêu cầu    : mỗi tháng trong khoảng, mỗi job được 1 cặp yêu cầu SDE + SIL (SIL = JOB_ID + 100), RUN_DATE = hôm nay (giờ VN).
                   DAY        : FROM_DATE, TO_DATE = ngày đầu, ngày cuối của tháng, cắt theo @FromDate, @ToDate
@@ -92,7 +92,7 @@ SELECT @Today,
             THEN CASE WHEN n.N = @MonthCnt - 1 THEN @ToDate ELSE EOMONTH(@Month1, n.N) END END,
        CASE WHEN j.JOB_TYPE = N'MONTH' THEN CONVERT(CHAR(6), DATEADD(MONTH, n.N, @Month1), 112) END,
        N'PENDING', 1, NULL, NULL, NULL,
-       N'Tạo từ script/manual/ADF_PA_Insert_Run_Request.sql',
+       N'Tạo từ ADF_PA_Insert_Run_Request.sql',
        N'SCRIPT', DATEADD(SECOND, n.N, @Now), @Now
 FROM   #Job AS j,
       (SELECT 0 AS ADD_ID UNION ALL SELECT 100) AS a,

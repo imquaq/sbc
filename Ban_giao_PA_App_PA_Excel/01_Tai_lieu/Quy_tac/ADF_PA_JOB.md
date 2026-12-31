@@ -2,7 +2,7 @@
 
 Bảng cấu hình các job nạp dữ liệu PA. Mỗi dòng là một job; riêng job nguồn Excel xem mục 8. Pipeline đọc bảng này để biết chạy câu lệnh gì, ghi vào đâu và chạy lúc nào.
 
-Script tạo bảng: [`table/adf/01_ADF_PA_Job.sql`](../table/adf/01_ADF_PA_Job.sql)
+Script tạo bảng: [`04_Ma_nguon/PA_App/table/adf/01_ADF_PA_Job.sql`](../../04_Ma_nguon/PA_App/table/adf/01_ADF_PA_Job.sql)
 
 ## 1. Mỗi bảng nguồn có 2 job
 
@@ -88,7 +88,7 @@ EXEC [ADF].[MERGE_PA_<NAME>] @PipelineRunId = '{RunId}';
 - Job `DAY` dùng `{FromDate}`, `{ToDate}`; job `MONTH` dùng `{Cycle}`, ví dụ `'{Cycle}'` → `'202611'`.
 - Câu lệnh không có token (danh mục, job SIL) thì bỏ qua ngày.
 
-`SRC_QUERY` của job SDE lấy từ file `.sql` trong thư mục `query`, nạp bằng `script/01_ADF_PA_Job_Seed.sql` (job thường) và `script/02_ADF_PA_Job_PrevMonth_Seed.sql` (job chốt tháng trước). Sửa câu truy vấn thì sửa file query, sửa khối tương ứng trong script nạp job rồi chạy lại script; không sửa tay trực tiếp trong bảng, để file và bảng luôn khớp nhau.
+`SRC_QUERY` của job SDE lấy từ file `.sql` trong thư mục `04_Ma_nguon/PA_App/query`, nạp bằng `02_Synapse/1_Cai_moi/04_ADF_PA_Job_Seed.sql` (job thường) và `02_Synapse/1_Cai_moi/05_ADF_PA_Job_PrevMonth_Seed.sql` (job chốt tháng trước). Sửa câu truy vấn thì sửa file query, sửa khối tương ứng trong script nạp job rồi chạy lại script; không sửa tay trực tiếp trong bảng, để file và bảng luôn khớp nhau.
 
 ## 4. Loại job và tham số: `JOB_TYPE`, `MONTHS_BACK`, `DAYS_BACK`, `DAYS_FORWARD`
 
@@ -184,7 +184,7 @@ SELECT TOP 20 * FROM ADF.PA_RUN_REQUEST WHERE JOB_ID IN (11, 111) ORDER BY REQUE
 
 ## 8. Job nguồn Excel
 
-File Excel trên Blob đi chung luồng với PA App: `PA MASTER PIPELINE` → `PA SDE MASTER` → `PA SDE EXCEL JOB` (Blob → STG) → `PA SIL JOB` (merge vào `DWH.PA_EXC_*`). Nạp sẵn 15 cặp job 14–28 / 114–128 bằng `script/03_ADF_PA_Job_Excel_Seed.sql`: `MASTERDATA`, `MAX_RUNS_PER_DAY` = NULL (xét mỗi lần trigger, chỉ nạp khi file gốc có thay đổi).
+File Excel trên Blob đi chung luồng với PA App: `PA MASTER PIPELINE` → `PA SDE MASTER` → `PA SDE EXCEL JOB` (Blob → STG) → `PA SIL JOB` (merge vào `DWH.PA_EXC_*`). Nạp sẵn 15 cặp job 14–28 / 114–128 bằng `02_Synapse/1_Cai_moi/09_ADF_PA_Job_Excel_Seed.sql`: `MASTERDATA`, `MAX_RUNS_PER_DAY` = NULL (xét mỗi lần trigger, chỉ nạp khi file gốc có thay đổi).
 
 ### Khai file: `ADF.PA_JOB` (chỉ job SDE)
 
@@ -235,7 +235,7 @@ Mỗi lần chạy, `PA SDE MASTER` lấy giờ sửa cuối (`Last modified` tr
 UPDATE ADF.PA_JOB SET LOADED_FILE_KEY = NULL WHERE JOB_ID IN (25, 26);
 ```
 
-- Tạo lại bảng bằng `PA Excel/script/00a` thì phải chạy tiếp `script/03_ADF_PA_Job_Excel_Seed.sql` (nạp lại job nên xóa luôn `LOADED_FILE_KEY`).
+- Tạo lại bảng bằng `02_Synapse/1_Cai_moi/06_PA_Excel_Create_Tables.sql` thì phải chạy tiếp `02_Synapse/1_Cai_moi/09_ADF_PA_Job_Excel_Seed.sql` (nạp lại job nên xóa luôn `LOADED_FILE_KEY`).
 
 ### Thư mục sao lưu `BACKUP/yyyyMMdd`
 
@@ -264,7 +264,7 @@ Mỗi lần nạp, job SIL (114–128) gọi proc với `@DeleteMissing = 1`: th
 
 ### Khai mapping cột: `ADF.PA_JOB_COLUMN`
 
-Mỗi dòng ghép 1 cột nguồn với 1 cột STG. Script tạo bảng: [`table/adf/05_ADF_PA_Job_Column.sql`](../table/adf/05_ADF_PA_Job_Column.sql)
+Mỗi dòng ghép 1 cột nguồn với 1 cột STG. Script tạo bảng: [`04_Ma_nguon/PA_App/table/adf/05_ADF_PA_Job_Column.sql`](../../04_Ma_nguon/PA_App/table/adf/05_ADF_PA_Job_Column.sql)
 
 | Cột | Job Excel (bắt buộc khai) | Job stored / script (không bắt buộc) |
 |---|---|---|

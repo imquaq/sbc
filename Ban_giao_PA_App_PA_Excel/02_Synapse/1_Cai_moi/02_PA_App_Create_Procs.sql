@@ -699,7 +699,7 @@ BEGIN
         SET @Err = LEFT(N'Không tạo yêu cầu vì có job đang tắt: ' + @OffIds + N'.'
                         + CASE WHEN @OffKeys <> N''
                                THEN N' Bật lại (bật cả SDE và SIL): UPDATE ADF.PA_JOB SET IS_ACTIVE_FLG = 1, UPDATED_AT = SYSDATETIME() WHERE JOB_ID IN (' + @OffKeys + N');'
-                               ELSE N' Chạy lại script/01_ADF_PA_Job_Seed.sql để nạp đủ job.' END, 2048);
+                               ELSE N' Chạy lại 04_ADF_PA_Job_Seed.sql để nạp đủ job.' END, 2048);
         THROW 50023, @Err, 1;
     END
     SET @RangeJobs = (SELECT COUNT(*) FROM ADF.PA_JOB WHERE @Ids LIKE N'%,' + CAST(JOB_ID AS NVARCHAR(10)) + N',%'
@@ -903,7 +903,7 @@ BEGIN
         SET @Err = LEFT(N'Không tạo yêu cầu vì có job đang tắt: ' + @OffIds + N'.'
                         + CASE WHEN @OffKeys <> N''
                                THEN N' Bật lại (bật cả SDE và SIL): UPDATE ADF.PA_JOB SET IS_ACTIVE_FLG = 1, UPDATED_AT = SYSDATETIME() WHERE JOB_ID IN (' + @OffKeys + N');'
-                               ELSE N' Chạy lại script/01_ADF_PA_Job_Seed.sql để nạp đủ job.' END, 2048);
+                               ELSE N' Chạy lại 04_ADF_PA_Job_Seed.sql để nạp đủ job.' END, 2048);
         THROW 50023, @Err, 1;
     END
     SET @RangeJobs = (SELECT COUNT(*) FROM ADF.PA_JOB WHERE @Ids LIKE N'%,' + CAST(JOB_ID AS NVARCHAR(10)) + N',%'

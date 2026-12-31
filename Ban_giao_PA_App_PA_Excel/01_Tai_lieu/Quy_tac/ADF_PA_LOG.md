@@ -3,7 +3,7 @@
 Mỗi dòng là một sự kiện trong một lần chạy: thành công, trùng dữ liệu, hoặc lỗi.
 Tổng kết cả lần chạy xem [`ADF.PA_PIPELINE_RUN`](ADF_PA_PIPELINE_RUN.md); nối với nhau bằng `RUN_ID`.
 
-Script tạo bảng: [`table/adf/04_ADF_PA_Log.sql`](../table/adf/04_ADF_PA_Log.sql)
+Script tạo bảng: [`04_Ma_nguon/PA_App/table/adf/04_ADF_PA_Log.sql`](../../04_Ma_nguon/PA_App/table/adf/04_ADF_PA_Log.sql)
 
 ## 1. Phân loại
 
@@ -47,7 +47,7 @@ Bảng không lưu khoảng ngày hay tháng đã chạy; cần thì tra `ADF.PA
 
 ## 3. Xử lý khi trùng khóa
 
-Khóa để đếm trùng là khóa merge của từng proc (ghi ở đầu mỗi file `sp/dwh`).
+Khóa để đếm trùng là khóa merge của từng proc (ghi ở đầu mỗi file `04_Ma_nguon/PA_App/sp/dwh`).
 
 | Proc | Xử lý |
 |---|---|

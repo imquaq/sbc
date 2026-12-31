@@ -119,10 +119,6 @@
                                     "requested_by": {
                                         "value": "@concat('PIPELINE:', pipeline().RunId)",
                                         "type": "Expression"
-                                    },
-                                    "refresh_pbi": {
-                                        "value": "@and(pipeline().parameters.refresh_pbi, equals(string(item()), string(last(activity('Create_Manual_Request').output.value))))",
-                                        "type": "Expression"
                                     }
                                 }
                             }
@@ -282,7 +278,7 @@
                 "userProperties": [],
                 "typeProperties": {
                     "message": {
-                        "value": "@concat('Mọi yêu cầu đã DONE nhưng PA MASTER PIPELINE báo lỗi (vd refresh Power BI): ', activity('ForEach_Request').error.message)",
+                        "value": "@concat('Mọi yêu cầu đã DONE nhưng PA MASTER PIPELINE báo lỗi: ', activity('ForEach_Request').error.message)",
                         "type": "Expression"
                     },
                     "errorCode": "500"
@@ -300,10 +296,6 @@
             "to": {
                 "type": "string",
                 "defaultValue": ""
-            },
-            "refresh_pbi": {
-                "type": "bool",
-                "defaultValue": false
             }
         },
         "annotations": [],
