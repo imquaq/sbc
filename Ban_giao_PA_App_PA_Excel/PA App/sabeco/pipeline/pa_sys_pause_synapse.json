@@ -1,0 +1,213 @@
+{
+    "name": "PA SYS PAUSE SYNAPSE",
+    "properties": {
+        "description": "Tạm dừng Synapse dedicated pool, gọi ở cuối PA MASTER PIPELINE (lần chạy theo lịch), PA MANUAL PIPELINE, PA CREATE REQUEST. Đang Online thì tạm dừng luôn, không xét truy vấn của người khác (Power BI, CR, SSMS): truy vấn đang chạy sẽ bị hủy. Chỉ để nguyên khi có lần chạy PA khác đang nạp dữ liệu (ADF.PA_PIPELINE_RUN còn dòng RUNNING).",
+        "activities": [
+            {
+                "name": "Wait Before Check",
+                "type": "Wait",
+                "dependsOn": [],
+                "userProperties": [],
+                "typeProperties": {
+                    "waitTimeInSeconds": 10
+                }
+            },
+            {
+                "name": "Get Azure Synapse State",
+                "type": "WebActivity",
+                "dependsOn": [
+                    {
+                        "activity": "Wait Before Check",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:02:00",
+                    "retry": 2,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "method": "GET",
+                    "url": {
+                        "value": "@concat('https://management.azure.com/subscriptions/',pipeline().parameters.subscriptions,'/resourceGroups/',pipeline().parameters.resourceGroups,'/providers/Microsoft.Sql/servers/',pipeline().parameters.servers,'/databases/',pipeline().parameters.databases,'?api-version=2021-11-01')",
+                        "type": "Expression"
+                    },
+                    "authentication": {
+                        "type": "MSI",
+                        "resource": "https://management.core.windows.net/"
+                    }
+                }
+            },
+            {
+                "name": "If Online",
+                "type": "IfCondition",
+                "dependsOn": [
+                    {
+                        "activity": "Get Azure Synapse State",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "expression": {
+                        "value": "@equals(activity('Get Azure Synapse State').output.properties.status,'Online')",
+                        "type": "Expression"
+                    },
+                    "ifTrueActivities": [
+                        {
+                            "name": "Count PA Run",
+                            "type": "Lookup",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.00:05:00",
+                                "retry": 1,
+                                "retryIntervalInSeconds": 60,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "source": {
+                                    "type": "SqlServerSource",
+                                    "sqlReaderQuery": "SELECT COUNT(*) AS CNT FROM ADF.PA_PIPELINE_RUN WHERE STATUS = N'RUNNING';",
+                                    "queryTimeout": "00:02:00",
+                                    "partitionOption": "None"
+                                },
+                                "dataset": {
+                                    "referenceName": "Sql_Server_Dev",
+                                    "type": "DatasetReference",
+                                    "parameters": {
+                                        "Schema_Name": "ADF",
+                                        "Table_Name": "PA_PIPELINE_RUN"
+                                    }
+                                },
+                                "firstRowOnly": true
+                            }
+                        },
+                        {
+                            "name": "Set Can Pause",
+                            "type": "SetVariable",
+                            "dependsOn": [
+                                {
+                                    "activity": "Count PA Run",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "variableName": "can_pause",
+                                "value": {
+                                    "value": "@equals(int(activity('Count PA Run').output.firstRow.CNT), 0)",
+                                    "type": "Expression"
+                                }
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "If Can Pause",
+                "type": "IfCondition",
+                "dependsOn": [
+                    {
+                        "activity": "If Online",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "expression": {
+                        "value": "@variables('can_pause')",
+                        "type": "Expression"
+                    },
+                    "ifTrueActivities": [
+                        {
+                            "name": "Pause Azure Synapse",
+                            "type": "WebActivity",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.00:02:00",
+                                "retry": 2,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "method": "POST",
+                                "turnOffAsync": true,
+                                "headers": {
+                                    "Content-Type": "application/json"
+                                },
+                                "body": "{}",
+                                "url": {
+                                    "value": "@concat('https://management.azure.com/subscriptions/',pipeline().parameters.subscriptions,'/resourceGroups/',pipeline().parameters.resourceGroups,'/providers/Microsoft.Sql/servers/',pipeline().parameters.servers,'/databases/',pipeline().parameters.databases,'/pause?api-version=2021-11-01')",
+                                    "type": "Expression"
+                                },
+                                "authentication": {
+                                    "type": "MSI",
+                                    "resource": "https://management.core.windows.net/"
+                                }
+                            }
+                        },
+                        {
+                            "name": "Wait After Pause",
+                            "type": "Wait",
+                            "dependsOn": [
+                                {
+                                    "activity": "Pause Azure Synapse",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "waitTimeInSeconds": 30
+                            }
+                        }
+                    ]
+                }
+            }
+        ],
+        "parameters": {
+            "subscriptions": {
+                "type": "string",
+                "defaultValue": "1ff46658-2f7b-48bd-8e49-52fadef045ac"
+            },
+            "resourceGroups": {
+                "type": "string",
+                "defaultValue": "rgBIDEV"
+            },
+            "servers": {
+                "type": "string",
+                "defaultValue": "sbcdwhdev"
+            },
+            "databases": {
+                "type": "string",
+                "defaultValue": "dwhdev"
+            }
+        },
+        "variables": {
+            "can_pause": {
+                "type": "Boolean",
+                "defaultValue": false
+            }
+        },
+        "annotations": [],
+        "folder": {
+            "name": "PA"
+        }
+    }
+}

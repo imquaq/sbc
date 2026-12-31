@@ -1,7 +1,7 @@
 {
     "name": "PA CREATE REQUEST",
     "properties": {
-        "description": "Chỉ tạo yêu cầu chạy, không chạy job. Nhập job_id (job SDE, nhiều job cách nhau dấu phẩy, nhập chung được mọi loại job), from, to dạng yyyyMM hoặc yyyy-MM-dd (tối đa 12 tháng; job danh mục: để trống) -> tạo yêu cầu cho SDE và SIL đi cặp, mỗi tháng 1 cặp. run_date = ngày chạy, dạng yyyy-MM-dd, để trống = hôm nay (giờ VN); hết ngày đó mà chưa kịp chạy thì yêu cầu EXPIRED. PA MASTER PIPELINE theo lịch (TR_PA_DAILY_00, TR_PA_DAILY_30) tự lấy, mỗi lần chạy 1 tháng cho mỗi bảng. Cần chạy ngay và chờ kết quả thì dùng PA MANUAL PIPELINE.",
+        "description": "Chỉ tạo yêu cầu chạy, không chạy job. Nhập job_id (job SDE, nhiều job cách nhau dấu phẩy, nhập chung được mọi loại job), from, to dạng yyyyMM hoặc yyyy-MM-dd (tối đa 12 tháng; job danh mục: để trống) -> tạo yêu cầu cho SDE và SIL đi cặp, mỗi tháng 1 cặp. run_date = ngày chạy, dạng yyyy-MM-dd, để trống = hôm nay (giờ VN); hết ngày đó mà chưa kịp chạy thì yêu cầu EXPIRED. PA MASTER PIPELINE theo lịch (TR_PA_DAILY_00, TR_PA_DAILY_30) tự lấy, mỗi lần chạy 1 tháng cho mỗi bảng. Cần chạy ngay và chờ kết quả thì dùng PA MANUAL PIPELINE. Cuối cùng tạm dừng Synapse (PA SYS PAUSE SYNAPSE).",
         "activities": [
             {
                 "name": "Start_Synapse",
@@ -60,6 +60,51 @@
                 }
             },
             {
+                "name": "Pause_Synapse",
+                "type": "ExecutePipeline",
+                "dependsOn": [
+                    {
+                        "activity": "Start_Synapse",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    },
+                    {
+                        "activity": "Create_Run_Request",
+                        "dependencyConditions": [
+                            "Completed"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "pipeline": {
+                        "referenceName": "PA SYS PAUSE SYNAPSE",
+                        "type": "PipelineReference"
+                    },
+                    "waitOnCompletion": true
+                }
+            },
+            {
+                "name": "Pause_Done",
+                "type": "Wait",
+                "dependsOn": [
+                    {
+                        "activity": "Pause_Synapse",
+                        "dependencyConditions": [
+                            "Completed"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "waitTimeInSeconds": 1
+                }
+            },
+            {
                 "name": "Fail_Create_Request",
                 "type": "Fail",
                 "dependsOn": [
@@ -67,6 +112,12 @@
                         "activity": "Create_Run_Request",
                         "dependencyConditions": [
                             "Failed"
+                        ]
+                    },
+                    {
+                        "activity": "Pause_Done",
+                        "dependencyConditions": [
+                            "Completed"
                         ]
                     }
                 ],

@@ -16,7 +16,7 @@ Cấu hình job: [ADF_PA_JOB.md](ADF_PA_JOB.md)
 | `REQUEST_TYPE` | `SCHEDULE` (tự tạo theo lịch) hoặc `MANUAL` (người tạo tay) |
 | `FROM_DATE`, `TO_DATE` | Khoảng ngày, thay vào token `{FromDate}`, `{ToDate}` của `SRC_QUERY`. Chỉ job `DAY`; job khác để NULL |
 | `CYCLE` | Tháng cần nạp, `yyyyMM`, thay vào token `{Cycle}`. Chỉ job `MONTH`; job khác để NULL |
-| `STATUS` | `PENDING` / `RUNNING` / `DONE` / `FAILED` / `SKIPPED` / `EXPIRED` |
+| `STATUS` | `PENDING` / `RUNNING` / `DONE` / `FAILED` / `SKIPPED` / `CANCELLED` / `EXPIRED` |
 | `IS_ACTIVE_FLG` | 1 = được chạy. Khi còn PENDING, cột này lấy theo trạng thái bật/tắt của job |
 | `RUN_ID` | RunId của pipeline đã nhận yêu cầu |
 | `STARTED_AT`, `FINISHED_AT` | Thời điểm bắt đầu, kết thúc |
@@ -32,7 +32,7 @@ Các cột thời điểm (`STARTED_AT`, `FINISHED_AT`, `REQUESTED_AT`, `UPDATED
 ```
 PENDING ──(pipeline nhận)──> RUNNING ──(thành công)──> DONE
    │                            ├──────(lỗi)─────────> FAILED
-   │                            ├──(quá 30 phút, lần chạy chết)──> FAILED
+   │                            ├──(lần chạy bị cancel hoặc chết)──> CANCELLED
    │                            └──(job Excel, file không đổi)───> SKIPPED
    ├──(SIL Excel, SDE đi cặp SKIPPED)────────────────────> SKIPPED
    ├──(FROM_DATE > TO_DATE, job thiếu SRC_QUERY, hoặc job MONTH thiếu CYCLE)──> FAILED
@@ -41,7 +41,7 @@ PENDING ──(pipeline nhận)──> RUNNING ──(thành công)──> DONE
 
 | Bước | Proc | Việc làm |
 |---|---|---|
-| Dọn | `ADF.PA_PREPARE_RUN_REQUEST` | Đầu mỗi lần chạy: PENDING có `RUN_DATE` trước hôm nay → `EXPIRED` (`Hết hạn: hết ngày run, chưa được chạy`); RUNNING có `STARTED_AT` quá 30 phút → `FAILED` (`RUNNING quá 30 phút...`) |
+| Dọn | `ADF.PA_PREPARE_RUN_REQUEST` | Đầu mỗi lần chạy: PENDING có `RUN_DATE` trước hôm nay → `EXPIRED` (`Hết hạn: hết ngày run, chưa được chạy`); RUNNING của lần chạy khác → `CANCELLED` (`Đã hủy: ...`), không cần chờ |
 | Tạo | `ADF.PA_PREPARE_RUN_REQUEST` | Tạo yêu cầu SCHEDULE cho job đến lịch; đồng bộ `IS_ACTIVE_FLG` của yêu cầu PENDING hôm nay theo job |
 | Nhận | `ADF.PA_GET_RUN_JOBS` | Lấy yêu cầu để chạy, chuyển sang RUNNING (chỉ khi vẫn còn PENDING), ghi `RUN_ID`, `STARTED_AT`; chỉ trả về yêu cầu mang `RUN_ID` của lần chạy đó |
 | Bỏ qua | `ADF.PA_SKIP_RUN_REQUEST` | Job Excel theo lịch mà file gốc không đổi: yêu cầu SDE và yêu cầu SIL đi cặp → `SKIPPED`; thêm 1 dòng `SUCCESS` vào [`ADF.PA_LOG`](ADF_PA_LOG.md). Quy tắc: [`ADF_PA_JOB.md`](ADF_PA_JOB.md) mục 8 |
@@ -65,7 +65,7 @@ Nội dung cột `MESSAGE` theo từng bước:
 | SDE của job `MONTH` có `CYCLE` trống hoặc sai | FAILED | `Lỗi: job theo tháng phải có CYCLE dạng yyyyMM, vd 202611` |
 | `JOB_TYPE` không đúng | FAILED | `Lỗi: JOB_TYPE phải là MASTERDATA, DAY hoặc MONTH` |
 | Job thiếu `SRC_QUERY` | FAILED | `Lỗi: job chưa có SRC_QUERY ...` |
-| RUNNING quá 30 phút | FAILED | `Lỗi: RUNNING quá 30 phút, lần chạy bị dừng giữa chừng - xem RUN_ID trên ADF Monitor` |
+| Lần chạy bị cancel hoặc chết | CANCELLED | `Đã hủy: lần chạy trước bị cancel hoặc dừng giữa chừng - xem RUN_ID trên ADF Monitor` |
 | PENDING qua ngày mới | EXPIRED | `Hết hạn: hết ngày run, chưa được chạy` |
 
 ## 3. Quy tắc lấy yêu cầu để chạy
@@ -195,7 +195,7 @@ Cách nhanh nhất: `PA MANUAL PIPELINE` với `job_id` và `from`, `to` của y
 | SDE FAILED hôm nay, đã sửa nguyên nhân | Chỉ đưa yêu cầu SDE về PENDING: `UPDATE ADF.PA_RUN_REQUEST SET STATUS = N'PENDING', UPDATED_AT = SYSDATETIME() WHERE REQUEST_ID = ...;`. Yêu cầu SIL đi cặp vẫn PENDING, sẽ chạy sau khi SDE DONE |
 | SIL FAILED hôm nay (lỗi merge), đã sửa nguyên nhân | Đưa yêu cầu SIL về PENDING **và** tạo thêm 1 yêu cầu tay cho SDE (SIL chỉ chạy khi có SDE đi cặp DONE trong cùng lần chạy) |
 | Yêu cầu FAILED / EXPIRED của ngày trước | Tạo yêu cầu tay mới cho **cả SDE và SIL** với `RUN_DATE` = hôm nay, cùng `FROM_DATE` / `TO_DATE` / `CYCLE` của yêu cầu SDE cũ. Không sửa yêu cầu cũ về PENDING (yêu cầu ngày trước không được chạy, sẽ lại bị EXPIRED) |
-| Yêu cầu RUNNING bị kẹt (pipeline đã dừng, không còn chạy) | Quá 30 phút kể từ `STARTED_AT`, lần chạy kế tiếp tự chuyển FAILED; sau đó xử lý như dòng SDE/SIL FAILED ở trên |
+| Yêu cầu RUNNING bị kẹt (pipeline đã dừng, không còn chạy) | Trigger now `PA MASTER PIPELINE`: tự chuyển CANCELLED và tạo lại yêu cầu theo lịch ngay. Yêu cầu tay thì tạo lại |
 
 Sau khi chạy lại, kiểm tra cặp SDE / SIL bằng truy vấn ở mục 5.
 
@@ -235,7 +235,7 @@ JOIN   ADF.PA_JOB AS j ON j.JOB_ID = r.JOB_ID
 WHERE  r.STATUS = N'EXPIRED' AND r.RUN_DATE >= DATEADD(DAY, -6, @Today)
 ORDER BY r.REQUESTED_AT DESC, r.JOB_ID;
 
--- Yêu cầu RUNNING quá 30 phút (bị kẹt; lần chạy kế tiếp sẽ tự chuyển FAILED)
+-- Yêu cầu RUNNING (không có pipeline nào đang chạy thì là bị kẹt; lần chạy kế tiếp sẽ tự chuyển CANCELLED)
 SELECT * FROM ADF.PA_RUN_REQUEST
-WHERE  STATUS = N'RUNNING' AND STARTED_AT < DATEADD(MINUTE, -30, SYSDATETIME());
+WHERE  STATUS = N'RUNNING';
 ```

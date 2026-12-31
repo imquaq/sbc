@@ -693,6 +693,7 @@
             }
         },
         "annotations": [],
+        "concurrency": 1,
         "folder": {
             "name": "PA"
         },

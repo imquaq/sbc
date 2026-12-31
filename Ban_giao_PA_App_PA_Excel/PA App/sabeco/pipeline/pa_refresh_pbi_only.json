@@ -1,0 +1,94 @@
+{
+    "name": "PA REFRESH PBI ONLY",
+    "properties": {
+        "description": "Chỉ refresh Power BI, không nạp dữ liệu: bật Synapse -> refresh -> tạm dừng Synapse. Gọi PA MASTER PIPELINE với requested_by = PIPELINE:<RunId> (không có yêu cầu nào nên không nạp gì) để xếp hàng cùng các lần chạy PA khác, không bị tắt Synapse giữa lúc refresh.",
+        "activities": [
+            {
+                "name": "Exec_PA_Master",
+                "type": "ExecutePipeline",
+                "dependsOn": [],
+                "userProperties": [],
+                "typeProperties": {
+                    "pipeline": {
+                        "referenceName": "PA MASTER PIPELINE",
+                        "type": "PipelineReference"
+                    },
+                    "waitOnCompletion": true,
+                    "parameters": {
+                        "requested_by": {
+                            "value": "@concat('PIPELINE:', pipeline().RunId)",
+                            "type": "Expression"
+                        },
+                        "refresh_pbi": true
+                    }
+                }
+            },
+            {
+                "name": "Pause_Synapse",
+                "type": "ExecutePipeline",
+                "dependsOn": [
+                    {
+                        "activity": "Exec_PA_Master",
+                        "dependencyConditions": [
+                            "Completed"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "pipeline": {
+                        "referenceName": "PA SYS PAUSE SYNAPSE",
+                        "type": "PipelineReference"
+                    },
+                    "waitOnCompletion": true
+                }
+            },
+            {
+                "name": "Pause_Done",
+                "type": "Wait",
+                "dependsOn": [
+                    {
+                        "activity": "Pause_Synapse",
+                        "dependencyConditions": [
+                            "Completed"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "waitTimeInSeconds": 1
+                }
+            },
+            {
+                "name": "Fail_Master",
+                "type": "Fail",
+                "dependsOn": [
+                    {
+                        "activity": "Exec_PA_Master",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    },
+                    {
+                        "activity": "Pause_Done",
+                        "dependencyConditions": [
+                            "Completed"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "message": {
+                        "value": "@activity('Exec_PA_Master').error.message",
+                        "type": "Expression"
+                    },
+                    "errorCode": "500"
+                }
+            }
+        ],
+        "annotations": [],
+        "folder": {
+            "name": "PA"
+        }
+    }
+}

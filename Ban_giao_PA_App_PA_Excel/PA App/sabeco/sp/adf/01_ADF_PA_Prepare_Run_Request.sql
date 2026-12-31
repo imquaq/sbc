@@ -9,18 +9,18 @@
                     từ PA MANUAL PIPELINE -> không tạo yêu cầu SCHEDULE, các bước dọn và mở log vẫn làm.
    Việc làm       :
      Log. Mở dòng ADF.PA_PIPELINE_RUN cho @RunId (STATUS = RUNNING; đã có thì giữ nguyên, vd activity chạy lại);
-          dòng log RUNNING khác quá 30 phút (lần chạy cũ bị chết) -> FAILED, ghi ERROR vào ADF.PA_LOG.
-          Cuối proc ghi số yêu cầu đã tạo (REQ_CREATED_CNT), EXPIRED (REQ_EXPIRED_CNT), FAILED do treo (REQ_STUCK_CNT);
+          dòng log RUNNING khác (lần chạy cũ bị cancel hoặc chết) -> CANCELLED, ghi ERROR vào ADF.PA_LOG.
+          Cuối proc ghi số yêu cầu đã tạo (REQ_CREATED_CNT), EXPIRED (REQ_EXPIRED_CNT), CANCELLED (REQ_STUCK_CNT);
           cộng dồn nếu proc chạy lại trong cùng lần chạy. Đóng log bằng ADF.PA_SET_PIPELINE_RUN.
      0a. Yêu cầu PENDING có RUN_DATE trước hôm nay -> STATUS = EXPIRED (không chạy nữa; cần thì tạo yêu cầu tay).
-     0b. Yêu cầu RUNNING có STARTED_AT quá 30 phút (lần chạy cũ bị chết) -> STATUS = FAILED, ghi ERROR vào ADF.PA_LOG.
-         Pipeline concurrency = 1 nên lúc proc chạy không còn lần chạy nào khác đang chạy; ngưỡng 30 phút để
-         an toàn với lần chạy Debug trên ADF (không bị giới hạn concurrency).
-         Ngưỡng phải nhỏ hơn khoảng cách giữa 2 lần trigger (ngắn nhất 1 giờ 20 phút) để lần chạy ngay sau dọn được yêu cầu kẹt.
+     0b. Yêu cầu RUNNING của lần chạy khác (bị cancel hoặc chết) -> STATUS = CANCELLED ngay, không chờ, ghi ERROR vào ADF.PA_LOG;
+         bước 1 tạo yêu cầu mới trong cùng lần chạy này.
+         Pipeline concurrency = 1 nên lúc proc chạy không còn lần chạy nào khác đang chạy. Riêng Debug trên ADF không bị
+         giới hạn concurrency: không được chạy pipeline PA khác khi đang Debug, yêu cầu đang chạy thật sẽ bị đóng nhầm.
      0. Chọn job active, đến ngày chạy (RUN_DAYS_OF_MONTH: NULL = mọi ngày; '1,15,L', L = cuối tháng).
      1. Tạo yêu cầu SCHEDULE, STATUS = PENDING, IS_ACTIVE_FLG = 1 khi
           - job không còn yêu cầu PENDING/RUNNING hôm nay (kể cả yêu cầu tay; trừ yêu cầu của PA MANUAL PIPELINE),
-          - số yêu cầu SCHEDULE hôm nay < MAX_RUNS_PER_DAY (NULL hoặc 0 = không giới hạn, chạy mỗi lần trigger).
+          - số yêu cầu SCHEDULE hôm nay (không tính CANCELLED) < MAX_RUNS_PER_DAY (NULL hoặc 0 = không giới hạn, chạy mỗi lần trigger).
         Tham số theo JOB_TYPE:
           ngày gốc  = hôm nay lùi MONTHS_BACK tháng (NULL = 0; cùng ngày, 31/03 lùi 1 tháng = 28 hoặc 29/02)
           MASTERDATA: FROM_DATE, TO_DATE, CYCLE = NULL (nạp toàn bộ);
@@ -55,25 +55,23 @@ BEGIN
     IF ISNULL(@RunId, N'') = N''
         THROW 50012, N'@RunId không được rỗng (truyền @pipeline().RunId).', 1;
 
-    /* Log. Lần chạy cũ còn RUNNING quá 30 phút -> FAILED; mở log cho lần chạy này */
+    /* Log. Lần chạy cũ còn RUNNING (bị cancel hoặc chết) -> CANCELLED; mở log cho lần chạy này */
     INSERT INTO ADF.PA_LOG
           (RUN_ID, LOG_SOURCE, SOURCE_NAME, JOB_ID, LOG_TYPE, STEP_NAME,
            ROW_CNT, DUP_KEY_CNT, DUP_ROW_CNT, ERROR_CODE, MESSAGE, LOGGED_AT)
     SELECT RUN_ID, N'PIPELINE', PIPELINE_NAME, NULL, N'ERROR', N'Dọn lần chạy treo',
-           NULL, NULL, NULL, NULL, N'Lỗi: RUNNING quá 30 phút, lần chạy bị dừng giữa chừng - xem RUN_ID trên ADF Monitor', @Now
+           NULL, NULL, NULL, NULL, N'Đã hủy: lần chạy trước bị cancel hoặc dừng giữa chừng - xem RUN_ID trên ADF Monitor', @Now
     FROM   ADF.PA_PIPELINE_RUN
     WHERE  STATUS = N'RUNNING'
-      AND  RUN_ID <> @RunId
-      AND  STARTED_AT < DATEADD(MINUTE, -30, @Now);
+      AND  RUN_ID <> @RunId;
 
     UPDATE ADF.PA_PIPELINE_RUN
-    SET    STATUS        = N'FAILED',
+    SET    STATUS        = N'CANCELLED',
            FINISHED_AT   = @Now,
-           MESSAGE       = N'Lỗi: RUNNING quá 30 phút, lần chạy bị dừng giữa chừng - xem RUN_ID trên ADF Monitor',
+           MESSAGE       = N'Đã hủy: lần chạy trước bị cancel hoặc dừng giữa chừng - xem RUN_ID trên ADF Monitor',
            UPDATED_AT    = @Now
     WHERE  STATUS = N'RUNNING'
-      AND  RUN_ID <> @RunId
-      AND  STARTED_AT < DATEADD(MINUTE, -30, @Now);
+      AND  RUN_ID <> @RunId;
 
     INSERT INTO ADF.PA_PIPELINE_RUN
           (RUN_ID, PIPELINE_NAME, TRIGGER_NAME, TRIGGER_TYPE, RUN_DATE, STATUS, STARTED_AT, FINISHED_AT,
@@ -100,27 +98,27 @@ BEGIN
     WHERE  STATUS = N'PENDING'
       AND  RUN_DATE < @Today;
 
-    /* 0b. Yêu cầu RUNNING quá 30 phút: lần chạy cũ đã chết, không ghi được DONE/FAILED -> FAILED */
+    /* 0b. Yêu cầu RUNNING của lần chạy khác: lần chạy đó bị cancel hoặc chết, không ghi được DONE/FAILED -> CANCELLED */
     SET @StuckCnt = (SELECT COUNT(*) FROM ADF.PA_RUN_REQUEST
-                     WHERE STATUS = N'RUNNING' AND STARTED_AT < DATEADD(MINUTE, -30, @Now));
+                     WHERE STATUS = N'RUNNING' AND ISNULL(RUN_ID, N'') <> @RunId);
 
     INSERT INTO ADF.PA_LOG
           (RUN_ID, LOG_SOURCE, SOURCE_NAME, JOB_ID, LOG_TYPE, STEP_NAME,
            ROW_CNT, DUP_KEY_CNT, DUP_ROW_CNT, ERROR_CODE, MESSAGE, LOGGED_AT)
     SELECT r.RUN_ID, N'JOB', j.JOB_NAME, r.JOB_ID, N'ERROR', N'Dọn yêu cầu treo',
-           NULL, NULL, NULL, NULL, N'Lỗi: RUNNING quá 30 phút, lần chạy bị dừng giữa chừng - xem RUN_ID trên ADF Monitor', @Now
+           NULL, NULL, NULL, NULL, N'Đã hủy: lần chạy trước bị cancel hoặc dừng giữa chừng - xem RUN_ID trên ADF Monitor', @Now
     FROM   ADF.PA_RUN_REQUEST AS r, ADF.PA_JOB AS j
     WHERE  r.JOB_ID = j.JOB_ID
       AND  r.STATUS = N'RUNNING'
-      AND  r.STARTED_AT < DATEADD(MINUTE, -30, @Now);
+      AND  ISNULL(r.RUN_ID, N'') <> @RunId;
 
     UPDATE ADF.PA_RUN_REQUEST
-    SET    STATUS        = N'FAILED',
+    SET    STATUS        = N'CANCELLED',
            FINISHED_AT   = @Now,
-           MESSAGE       = N'Lỗi: RUNNING quá 30 phút, lần chạy bị dừng giữa chừng - xem RUN_ID trên ADF Monitor',
+           MESSAGE       = N'Đã hủy: lần chạy trước bị cancel hoặc dừng giữa chừng - xem RUN_ID trên ADF Monitor',
            UPDATED_AT    = @Now
     WHERE  STATUS = N'RUNNING'
-      AND  STARTED_AT < DATEADD(MINUTE, -30, @Now);
+      AND  ISNULL(RUN_ID, N'') <> @RunId;
 
     /* 0. Job active, đến ngày chạy hôm nay */
     IF OBJECT_ID(N'tempdb..#Job') IS NOT NULL DROP TABLE #Job;
@@ -149,7 +147,7 @@ BEGIN
     WITH ( DISTRIBUTION = ROUND_ROBIN, HEAP )
     AS
     SELECT r.JOB_ID,
-           SUM(CASE WHEN r.REQUEST_TYPE = N'SCHEDULE' THEN 1 ELSE 0 END)                  AS SCHED_CNT,
+           SUM(CASE WHEN r.REQUEST_TYPE = N'SCHEDULE' AND r.STATUS <> N'CANCELLED' THEN 1 ELSE 0 END)                  AS SCHED_CNT,
            SUM(CASE WHEN r.STATUS IN (N'PENDING', N'RUNNING') THEN 1 ELSE 0 END)          AS OPEN_CNT
     FROM   ADF.PA_RUN_REQUEST AS r
     WHERE  r.RUN_DATE = @Today

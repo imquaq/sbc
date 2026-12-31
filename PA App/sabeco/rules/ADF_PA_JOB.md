@@ -131,7 +131,7 @@ ADF có **2 trigger** (`TR_PA_DAILY_00`, `TR_PA_DAILY_30`) chạy pipeline 8 l�
 1. Job đang bật (`IS_ACTIVE_FLG = 1`).
 2. Hôm nay nằm trong `RUN_DAYS_OF_MONTH`. NULL = mọi ngày.
 3. Job không còn yêu cầu PENDING hay RUNNING trong hôm nay, kể cả yêu cầu tay (trừ yêu cầu của `PA MANUAL PIPELINE`).
-4. Số yêu cầu tự động hôm nay nhỏ hơn `MAX_RUNS_PER_DAY`. NULL hoặc 0 = không giới hạn, chạy mỗi lần trigger.
+4. Số yêu cầu tự động hôm nay (không tính `CANCELLED`) nhỏ hơn `MAX_RUNS_PER_DAY`. NULL hoặc 0 = không giới hạn, chạy mỗi lần trigger.
 
 Giá trị script nạp job đã đặt:
 

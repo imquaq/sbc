@@ -1,0 +1,64 @@
+{
+    "name": "PA SYS REFRESH PBI",
+    "properties": {
+        "description": "Làm mới các semantic model (dataset) Power BI đọc dữ liệu PA, chạy song song và chờ xong hết. Gọi trong PA MASTER PIPELINE khi refresh_pbi = true, sau khi nạp dữ liệu và trước khi tạm dừng Synapse. Thêm hoặc bớt dataset: sửa giá trị mặc định của dataset_ids. Synapse phải đang bật; muốn chỉ refresh thì chạy PA REFRESH PBI ONLY.",
+        "activities": [
+            {
+                "name": "ForEach_Dataset",
+                "type": "ForEach",
+                "dependsOn": [],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@pipeline().parameters.dataset_ids",
+                        "type": "Expression"
+                    },
+                    "isSequential": false,
+                    "batchCount": 4,
+                    "activities": [
+                        {
+                            "name": "Exec_Refresh_Dataset",
+                            "type": "ExecutePipeline",
+                            "dependsOn": [],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "pipeline": {
+                                    "referenceName": "PA SYS REFRESH PBI DATASET",
+                                    "type": "PipelineReference"
+                                },
+                                "waitOnCompletion": true,
+                                "parameters": {
+                                    "workspace_id": {
+                                        "value": "@pipeline().parameters.workspace_id",
+                                        "type": "Expression"
+                                    },
+                                    "dataset_id": {
+                                        "value": "@item()",
+                                        "type": "Expression"
+                                    }
+                                }
+                            }
+                        }
+                    ]
+                }
+            }
+        ],
+        "parameters": {
+            "workspace_id": {
+                "type": "string",
+                "defaultValue": "4503ccc7-e8d6-4314-8e73-e4b3cfb4fd71"
+            },
+            "dataset_ids": {
+                "type": "array",
+                "defaultValue": [
+                    "e9dbf1c9-1e81-4fa5-b5db-f26bb8a3a8d9",
+                    "cf29879c-2099-4932-b5c5-8e4d52075655"
+                ]
+            }
+        },
+        "annotations": [],
+        "folder": {
+            "name": "PA"
+        }
+    }
+}

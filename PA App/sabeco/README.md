@@ -103,14 +103,17 @@ Proc báo cáo gốc của PA App để ở `Documents/PA/sp` (ngoài `sabeco`) 
 
 ### 2.3. ADF
 
-Cần có sẵn (dùng chung với CR): dataset `PA`, dataset `Sql_Server_Dev`, linked service `sbcdwddev`. Managed identity của ADF cần quyền đọc trạng thái và resume `dwhdev`.
+Cần có sẵn (dùng chung với CR): dataset `PA`, dataset `Sql_Server_Dev`, linked service `sbcdwddev`. Managed identity của ADF cần quyền đọc trạng thái, resume và pause `dwhdev`; và để refresh Power BI: được phép gọi API Power BI (tenant setting cho service principal), quyền **Member** ở workspace chứa dataset.
 
-1. Tạo pipeline theo thứ tự con trước, cha sau: `PA SYS RESUME SYNAPSE` → `PA SDE JOB` → `PA SDE EXCEL JOB`, `PA SDE EXCEL CLEANUP` (cần dataset `PA_EXC_EXCEL`, `PA_EXC_FOLDER`) → `PA SIL JOB` → `PA SDE MASTER` → `PA SIL MASTER` → `PA MASTER PIPELINE` → `PA MANUAL PIPELINE`, `PA CREATE REQUEST` (file trong `pipeline`).
+1. Tạo pipeline theo thứ tự con trước, cha sau: `PA SYS RESUME SYNAPSE`, `PA SYS PAUSE SYNAPSE` → `PA SYS REFRESH PBI DATASET` → `PA SYS REFRESH PBI` → `PA SDE JOB` → `PA SDE EXCEL JOB`, `PA SDE EXCEL CLEANUP` (cần dataset `PA_EXC_EXCEL`, `PA_EXC_FOLDER`) → `PA SIL JOB` → `PA SDE MASTER` → `PA SIL MASTER` → `PA MASTER PIPELINE` → `PA MANUAL PIPELINE`, `PA CREATE REQUEST`, `PA REFRESH PBI ONLY` (file trong `pipeline`).
 2. Chạy thử `PA MASTER PIPELINE` bằng **Trigger now**, rồi kiểm tra (mục 4).
 3. Tạo 2 trigger `TR_PA_DAILY_00`, `TR_PA_DAILY_30` (tham số `requested_by` điền 1 dấu cách), **Start** rồi **Publish**.
+4. Trên Power BI Service, tắt lịch refresh của các dataset mà `PA SYS REFRESH PBI` refresh.
 
 Lần chạy thử đầu tiên cần xác nhận:
 - `PA SYS RESUME SYNAPSE` bật đúng pool mà `sbcdwddev` trỏ tới: thử khi Synapse đang tạm dừng (chờ đến `Online` mới xong) và khi đang bật sẵn (xong ngay).
+- `PA SYS PAUSE SYNAPSE` tắt được Synapse (truy vấn đang chạy của người khác sẽ bị hủy).
+- `PA REFRESH PBI ONLY` refresh được mọi dataset: Refresh history trên Power BI Service có lần refresh mới, trạng thái Completed.
 - `PA MANUAL PIPELINE` (chạy thử 1 bảng nhỏ): Lookup `Create_Manual_Request` chỉ tạo 1 cặp yêu cầu SDE + SIL cho mỗi job (mỗi tháng 1 cặp); khi `PA MASTER PIPELINE` đang bận thì lần gọi xếp hàng chờ, không lỗi.
 - Lookup `Get_Run_Jobs` gọi proc đúng 1 lần: số dòng Lookup trả về (ADF Monitor) bằng số yêu cầu có `RUN_ID` của lần chạy đó.
 
@@ -124,22 +127,24 @@ Không chạy lại `script/00a` (xóa hết dữ liệu). Làm theo [script/upd
 
 ## 3. Pipeline chạy thế nào
 
-Trigger gọi `PA MASTER PIPELINE` **8 lần mỗi ngày**, trước giờ refresh Power BI 50 phút đến 1 giờ (giờ Việt Nam):
+Trigger gọi `PA MASTER PIPELINE` **8 lần mỗi ngày**, trước giờ cần có số trên báo cáo 50 phút đến 1 giờ (giờ Việt Nam):
 
-| Power BI refresh | 5:30 | 9:00 | 12:00 | 15:00 | 17:00 | 18:30 | 20:00 | 22:30 |
+| Báo cáo cần có số lúc | 5:30 | 9:00 | 12:00 | 15:00 | 17:00 | 18:30 | 20:00 | 22:30 |
 |---|---|---|---|---|---|---|---|---|
 | **Pipeline chạy** | 4:30 | 8:10 | 11:10 | 14:10 | 16:10 | 17:30 | 19:10 | 21:30 |
 
 `TR_PA_DAILY_00` chạy các giờ phút 10 (lùi 10 phút để tránh giờ tạm dừng Synapse), `TR_PA_DAILY_30` chạy các giờ phút 30. Dữ liệu phát sinh sau 21:30 được nạp ở lần 4:30 hôm sau. Mỗi lần chạy:
 
 1. Bật Synapse nếu đang tạm dừng.
-2. Proc `ADF.PA_PREPARE_RUN_REQUEST`: mở log; yêu cầu PENDING của ngày trước → EXPIRED; yêu cầu RUNNING quá 30 phút → FAILED; tạo yêu cầu cho job đến lịch.
+2. Proc `ADF.PA_PREPARE_RUN_REQUEST`: mở log; yêu cầu PENDING của ngày trước → EXPIRED; yêu cầu RUNNING còn lại của lần chạy bị cancel → CANCELLED; tạo yêu cầu cho job đến lịch.
 3. **SDE**: lấy yêu cầu SDE hôm nay (mỗi bảng STG 1 yêu cầu), chép PA App → STG, tối đa 4 job song song.
    Job Excel theo lịch chỉ nạp khi file gốc đã thay đổi từ lần nạp thành công trước; không đổi thì chuyển `SKIPPED`, không đọc file, không merge.
 4. **SIL**: với mỗi job SDE vừa DONE trong lần chạy này, merge STG → DWH bằng job SIL đi cặp (STG rỗng thì bỏ qua).
-5. Đóng log, báo lỗi nếu có bước lỗi. Kết quả từng job, trùng khóa và lỗi nằm ở `ADF.PA_LOG`.
+5. Refresh các dataset Power BI và chờ xong (tối đa 20 phút), kể cả khi có job lỗi.
+6. Đóng log, báo lỗi nếu có bước lỗi. Kết quả từng job, trùng khóa và lỗi nằm ở `ADF.PA_LOG`.
+7. Tạm dừng Synapse ngay, kể cả khi có job lỗi hoặc có người khác đang truy vấn (truy vấn đó bị hủy); chỉ để nguyên khi có lần chạy PA khác đang nạp.
 
-Chỉ 1 lần chạy tại một thời điểm; lần chạy kéo dài sang giờ kế tiếp thì lần sau xếp hàng chờ. Lần chạy lâu hơn 50 phút (lần phút 10) hoặc 1 giờ (lần phút 30) thì Power BI refresh lấy số cũ.
+Chỉ 1 lần chạy tại một thời điểm; lần chạy kéo dài sang giờ kế tiếp thì lần sau xếp hàng chờ. Lần chạy lâu hơn 50 phút (lần phút 10) hoặc 1 giờ (lần phút 30) thì báo cáo có số mới trễ hơn giờ trên.
 
 **Lịch mặc định sau khi cài:**
 
@@ -189,6 +194,7 @@ ORDER BY REQUESTED_AT DESC, JOB_ID;
 | `DONE` | Xong. `MESSAGE`: `Copy xong: N dòng...` (SDE), `Merge xong...` hoặc `STG rỗng - bỏ qua merge` (SIL) |
 | `FAILED` | Lỗi, xem `MESSAGE` |
 | `SKIPPED` | Job Excel: file không đổi từ lần nạp thành công trước nên bỏ qua (cả SDE và SIL). Không phải lỗi |
+| `CANCELLED` | Lần chạy bị cancel hoặc dừng giữa chừng. Lần chạy sau tự đánh dấu và tạo yêu cầu mới |
 | `EXPIRED` | Hết ngày mà chưa được chạy |
 
 **Lỗi và trùng dữ liệu gần đây:**
@@ -225,6 +231,8 @@ Truy vấn khác: [rules/ADF_PA_RUN_REQUEST.md](rules/ADF_PA_RUN_REQUEST.md) m�
 | `MASTERDATA` (01, 02, 05, 07) | Không cần nhập; có nhập cũng bỏ qua | Nạp toàn bộ |
 | `DAY` (03, 10–13) | Bắt buộc `from`, tối đa 12 tháng | Mỗi tháng 1 lượt, đúng khoảng ngày đã nhập |
 | `MONTH` (04, 06, 08, 09) | Bắt buộc `from`, tối đa 12 tháng | Mỗi tháng 1 lượt, luôn nạp trọn tháng |
+
+Tham số `refresh_pbi`: `true` = nạp xong mọi lượt thì refresh Power BI 1 lần; mặc định `false`, vì workspace Pro chỉ cho 8 lần refresh / ngày mỗi dataset và 8 lần chạy theo lịch đã dùng hết. Chỉ cần refresh, không nạp dữ liệu: chạy `PA REFRESH PBI ONLY`.
 
 Nhập sai thì pipeline báo lỗi ở `Fail_Create_Request` bằng câu ngắn, ví dụ `Không tạo yêu cầu vì có job đang tắt: job 1: SIL 101 đang tắt. Bật lại ...`, và không tạo yêu cầu nào. Ví dụ:
 
@@ -288,6 +296,8 @@ Cách nhanh nhất: chạy `PA MANUAL PIPELINE` với `job_id` và `from`, `to` 
 
 Job thường (01–13) và job Excel (14–28) chạy ở mọi lần trigger nên tự chạy lại ở lần sau; với Excel, sửa file hoặc cấu hình (nhớ cập nhật `UPDATED_AT`) xong là đủ. Cần ngay thì chạy `PA MANUAL PIPELINE`, job Excel để trống `from`, `to`. Job chốt tháng trước (209, 211, 212) chỉ chạy 1 lần vào ngày 5 nên **không tự chạy lại**; lỗi thì chạy tay bằng `PA MANUAL PIPELINE` với tháng trước.
 
+**Đã cancel pipeline:** bấm **Trigger now** trên `PA MASTER PIPELINE` là chạy lại ngay; yêu cầu còn RUNNING tự chuyển `CANCELLED` và được tạo lại theo lịch. Khi cancel chọn **Cancel recursive** để dừng cả pipeline con. Yêu cầu tay bị cancel thì tạo lại bằng `PA MANUAL PIPELINE` / `PA CREATE REQUEST`. Sau khi cancel Synapse vẫn bật cho đến khi có lần chạy sau kết thúc.
+
 **Không dùng Rerun / Rerun from failed activity trên ADF Monitor**: yêu cầu đã FAILED không được chạy lại theo cách này.
 
 ### 5.3. Tắt / bật job
@@ -328,9 +338,9 @@ Không sửa `SRC_QUERY` trực tiếp trong bảng. Tên cột kết quả ph�
 
 ## 6. Không được làm
 
-- Không chạy **Debug** khi trigger đang Started (2 lần chạy song song có thể ghi đè cùng bảng STG). Chạy tay bằng **Trigger now**.
+- Không chạy **Debug** khi trigger đang Started hoặc khi có pipeline PA khác đang chạy (2 lần chạy song song có thể ghi đè cùng bảng STG, yêu cầu đang chạy bị đánh dấu `CANCELLED` nhầm). Chạy tay bằng **Trigger now**.
 - Không xóa dòng trong `ADF.PA_RUN_REQUEST`, `ADF.PA_PIPELINE_RUN`, `ADF.PA_LOG` (lịch sử chạy).
-- Không sửa `STATUS` của yêu cầu đang RUNNING khi pipeline còn chạy. Yêu cầu bị kẹt quá 30 phút sẽ tự chuyển FAILED.
+- Không sửa `STATUS` của yêu cầu đang RUNNING khi pipeline còn chạy. Yêu cầu bị kẹt do cancel sẽ tự chuyển CANCELLED ở lần chạy sau.
 - Không sửa yêu cầu DONE về PENDING; muốn nạp lại thì tạo yêu cầu tay mới.
 - Không tạo yêu cầu `SCHEDULE` bằng tay; dùng `MANUAL`.
 - Không xóa hay ghi tay vào bảng `STG.*`, `DWH.*`.

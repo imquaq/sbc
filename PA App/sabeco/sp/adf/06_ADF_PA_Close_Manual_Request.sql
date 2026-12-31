@@ -27,7 +27,7 @@ BEGIN
                 FROM   ADF.PA_RUN_REQUEST AS r, ADF.PA_JOB AS j
                 WHERE  r.JOB_ID = j.JOB_ID
                   AND  r.REQUESTED_BY = @RequestedBy
-                  AND  r.STATUS IN (N'FAILED', N'EXPIRED')
+                  AND  r.STATUS IN (N'FAILED', N'EXPIRED', N'CANCELLED')
                   AND  r.MESSAGE <> N'Lỗi: chưa được chạy - SDE đi cặp lỗi hoặc PA MASTER PIPELINE lỗi');
 
     INSERT INTO ADF.PA_LOG

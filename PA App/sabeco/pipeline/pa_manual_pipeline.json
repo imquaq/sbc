@@ -1,7 +1,7 @@
 {
     "name": "PA MANUAL PIPELINE",
     "properties": {
-        "description": "Chạy tay 1 hoặc nhiều job và chờ kết quả. Nhập job_id (job SDE, nhiều job cách nhau dấu phẩy, nhập chung được mọi loại job), from, to dạng yyyyMM hoặc yyyy-MM-dd (tối đa 12 tháng; job danh mục: để trống) -> tạo yêu cầu MANUAL cho SDE và SIL đi cặp, mỗi tháng 1 cặp -> gọi PA MASTER PIPELINE chỉ chạy các yêu cầu đó. Các bảng khác nhau chạy chung 1 lượt; mỗi tháng 1 lượt, lần lượt. Phải chạy xong trước 0h; khoảng dài thì dùng PA CREATE REQUEST. Chạy bằng Trigger now, không Debug khi trigger đang bật.",
+        "description": "Chạy tay 1 hoặc nhiều job và chờ kết quả. Nhập job_id (job SDE, nhiều job cách nhau dấu phẩy, nhập chung được mọi loại job), from, to dạng yyyyMM hoặc yyyy-MM-dd (tối đa 12 tháng; job danh mục: để trống) -> tạo yêu cầu MANUAL cho SDE và SIL đi cặp, mỗi tháng 1 cặp -> gọi PA MASTER PIPELINE chỉ chạy các yêu cầu đó. Các bảng khác nhau chạy chung 1 lượt; mỗi tháng 1 lượt, lần lượt. Phải chạy xong trước 0h; khoảng dài thì dùng PA CREATE REQUEST. Chạy bằng Trigger now, không Debug khi trigger đang bật. Cuối cùng tạm dừng Synapse (PA SYS PAUSE SYNAPSE).",
         "activities": [
             {
                 "name": "Start_Synapse",
@@ -68,6 +68,12 @@
                         "dependencyConditions": [
                             "Failed"
                         ]
+                    },
+                    {
+                        "activity": "Pause_Done",
+                        "dependencyConditions": [
+                            "Completed"
+                        ]
                     }
                 ],
                 "userProperties": [],
@@ -112,6 +118,10 @@
                                 "parameters": {
                                     "requested_by": {
                                         "value": "@concat('PIPELINE:', pipeline().RunId)",
+                                        "type": "Expression"
+                                    },
+                                    "refresh_pbi": {
+                                        "value": "@and(pipeline().parameters.refresh_pbi, equals(string(item()), string(last(activity('Create_Manual_Request').output.value))))",
                                         "type": "Expression"
                                     }
                                 }
@@ -161,6 +171,58 @@
                 }
             },
             {
+                "name": "Pause_Synapse",
+                "type": "ExecutePipeline",
+                "dependsOn": [
+                    {
+                        "activity": "Start_Synapse",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    },
+                    {
+                        "activity": "Create_Manual_Request",
+                        "dependencyConditions": [
+                            "Completed"
+                        ]
+                    },
+                    {
+                        "activity": "Close_Manual_Request",
+                        "dependencyConditions": [
+                            "Completed",
+                            "Skipped"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "pipeline": {
+                        "referenceName": "PA SYS PAUSE SYNAPSE",
+                        "type": "PipelineReference"
+                    },
+                    "waitOnCompletion": true
+                }
+            },
+            {
+                "name": "Pause_Done",
+                "type": "Wait",
+                "dependsOn": [
+                    {
+                        "activity": "Pause_Synapse",
+                        "dependencyConditions": [
+                            "Completed"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "waitTimeInSeconds": 1
+                }
+            },
+            {
                 "name": "If_Not_Done",
                 "type": "IfCondition",
                 "dependsOn": [
@@ -168,6 +230,12 @@
                         "activity": "Close_Manual_Request",
                         "dependencyConditions": [
                             "Succeeded"
+                        ]
+                    },
+                    {
+                        "activity": "Pause_Done",
+                        "dependencyConditions": [
+                            "Completed"
                         ]
                     }
                 ],
@@ -193,6 +261,32 @@
                         }
                     ]
                 }
+            },
+            {
+                "name": "Fail_Master",
+                "type": "Fail",
+                "dependsOn": [
+                    {
+                        "activity": "ForEach_Request",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    },
+                    {
+                        "activity": "If_Not_Done",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "message": {
+                        "value": "@concat('Mọi yêu cầu đã DONE nhưng PA MASTER PIPELINE báo lỗi (vd refresh Power BI): ', activity('ForEach_Request').error.message)",
+                        "type": "Expression"
+                    },
+                    "errorCode": "500"
+                }
             }
         ],
         "parameters": {
@@ -206,6 +300,10 @@
             "to": {
                 "type": "string",
                 "defaultValue": ""
+            },
+            "refresh_pbi": {
+                "type": "bool",
+                "defaultValue": false
             }
         },
         "annotations": [],

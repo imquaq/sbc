@@ -53,19 +53,17 @@ BEGIN
           (RUN_ID, LOG_SOURCE, SOURCE_NAME, JOB_ID, LOG_TYPE, STEP_NAME,
            ROW_CNT, DUP_KEY_CNT, DUP_ROW_CNT, ERROR_CODE, MESSAGE, LOGGED_AT)
     SELECT RUN_ID, N'PIPELINE', PIPELINE_NAME, NULL, N'ERROR', N'Dọn lần chạy treo',
-           NULL, NULL, NULL, NULL, N'Lỗi: RUNNING quá 30 phút, lần chạy bị dừng giữa chừng - xem RUN_ID trên ADF Monitor', @Now
+           NULL, NULL, NULL, NULL, N'Đã hủy: lần chạy trước bị cancel hoặc dừng giữa chừng - xem RUN_ID trên ADF Monitor', @Now
     FROM   ADF.PA_PIPELINE_RUN
     WHERE  STATUS = N'RUNNING'
-      AND  RUN_ID <> @RunId
-      AND  STARTED_AT < DATEADD(MINUTE, -30, @Now);
+      AND  RUN_ID <> @RunId;
     UPDATE ADF.PA_PIPELINE_RUN
-    SET    STATUS        = N'FAILED',
+    SET    STATUS        = N'CANCELLED',
            FINISHED_AT   = @Now,
-           MESSAGE       = N'Lỗi: RUNNING quá 30 phút, lần chạy bị dừng giữa chừng - xem RUN_ID trên ADF Monitor',
+           MESSAGE       = N'Đã hủy: lần chạy trước bị cancel hoặc dừng giữa chừng - xem RUN_ID trên ADF Monitor',
            UPDATED_AT    = @Now
     WHERE  STATUS = N'RUNNING'
-      AND  RUN_ID <> @RunId
-      AND  STARTED_AT < DATEADD(MINUTE, -30, @Now);
+      AND  RUN_ID <> @RunId;
     INSERT INTO ADF.PA_PIPELINE_RUN
           (RUN_ID, PIPELINE_NAME, TRIGGER_NAME, TRIGGER_TYPE, RUN_DATE, STATUS, STARTED_AT, FINISHED_AT,
            REQ_CREATED_CNT, REQ_EXPIRED_CNT, REQ_STUCK_CNT,
@@ -87,23 +85,23 @@ BEGIN
     WHERE  STATUS = N'PENDING'
       AND  RUN_DATE < @Today;
     SET @StuckCnt = (SELECT COUNT(*) FROM ADF.PA_RUN_REQUEST
-                     WHERE STATUS = N'RUNNING' AND STARTED_AT < DATEADD(MINUTE, -30, @Now));
+                     WHERE STATUS = N'RUNNING' AND ISNULL(RUN_ID, N'') <> @RunId);
     INSERT INTO ADF.PA_LOG
           (RUN_ID, LOG_SOURCE, SOURCE_NAME, JOB_ID, LOG_TYPE, STEP_NAME,
            ROW_CNT, DUP_KEY_CNT, DUP_ROW_CNT, ERROR_CODE, MESSAGE, LOGGED_AT)
     SELECT r.RUN_ID, N'JOB', j.JOB_NAME, r.JOB_ID, N'ERROR', N'Dọn yêu cầu treo',
-           NULL, NULL, NULL, NULL, N'Lỗi: RUNNING quá 30 phút, lần chạy bị dừng giữa chừng - xem RUN_ID trên ADF Monitor', @Now
+           NULL, NULL, NULL, NULL, N'Đã hủy: lần chạy trước bị cancel hoặc dừng giữa chừng - xem RUN_ID trên ADF Monitor', @Now
     FROM   ADF.PA_RUN_REQUEST AS r, ADF.PA_JOB AS j
     WHERE  r.JOB_ID = j.JOB_ID
       AND  r.STATUS = N'RUNNING'
-      AND  r.STARTED_AT < DATEADD(MINUTE, -30, @Now);
+      AND  ISNULL(r.RUN_ID, N'') <> @RunId;
     UPDATE ADF.PA_RUN_REQUEST
-    SET    STATUS        = N'FAILED',
+    SET    STATUS        = N'CANCELLED',
            FINISHED_AT   = @Now,
-           MESSAGE       = N'Lỗi: RUNNING quá 30 phút, lần chạy bị dừng giữa chừng - xem RUN_ID trên ADF Monitor',
+           MESSAGE       = N'Đã hủy: lần chạy trước bị cancel hoặc dừng giữa chừng - xem RUN_ID trên ADF Monitor',
            UPDATED_AT    = @Now
     WHERE  STATUS = N'RUNNING'
-      AND  STARTED_AT < DATEADD(MINUTE, -30, @Now);
+      AND  ISNULL(RUN_ID, N'') <> @RunId;
     IF OBJECT_ID(N'tempdb..#Job') IS NOT NULL DROP TABLE #Job;
     CREATE TABLE #Job
     WITH ( DISTRIBUTION = ROUND_ROBIN, HEAP )
@@ -127,7 +125,7 @@ BEGIN
     WITH ( DISTRIBUTION = ROUND_ROBIN, HEAP )
     AS
     SELECT r.JOB_ID,
-           SUM(CASE WHEN r.REQUEST_TYPE = N'SCHEDULE' THEN 1 ELSE 0 END)                  AS SCHED_CNT,
+           SUM(CASE WHEN r.REQUEST_TYPE = N'SCHEDULE' AND r.STATUS <> N'CANCELLED' THEN 1 ELSE 0 END)                  AS SCHED_CNT,
            SUM(CASE WHEN r.STATUS IN (N'PENDING', N'RUNNING') THEN 1 ELSE 0 END)          AS OPEN_CNT
     FROM   ADF.PA_RUN_REQUEST AS r
     WHERE  r.RUN_DATE = @Today
@@ -782,7 +780,7 @@ BEGIN
                 FROM   ADF.PA_RUN_REQUEST AS r, ADF.PA_JOB AS j
                 WHERE  r.JOB_ID = j.JOB_ID
                   AND  r.REQUESTED_BY = @RequestedBy
-                  AND  r.STATUS IN (N'FAILED', N'EXPIRED')
+                  AND  r.STATUS IN (N'FAILED', N'EXPIRED', N'CANCELLED')
                   AND  r.MESSAGE <> N'Lỗi: chưa được chạy - SDE đi cặp lỗi hoặc PA MASTER PIPELINE lỗi');
     INSERT INTO ADF.PA_LOG
           (RUN_ID, LOG_SOURCE, SOURCE_NAME, JOB_ID, LOG_TYPE, STEP_NAME,
